@@ -6,7 +6,7 @@ use Illuminate\Validation\ValidationException;
 class LlmBudget {
     public function expireOverdue(?int $userId=null): int {
         $count=0;
-        LlmRequest::whereIn('status',['reserved','uncertain'])->where(function($q){
+        LlmRequest::where('funding','!=','imported')->whereIn('status',['reserved','uncertain'])->where(function($q){
             $q->whereHas('imageGeneration',fn($images)=>$images->where('status','!=','queued')->where('started_at','<=',now()->subMinutes(4)))
               ->orWhereHas('audioGeneration',fn($audio)=>$audio->whereIn('status',['running','submitting'])->where('started_at','<=',now()->subMinutes(10)))
               ->orWhere(fn($text)=>$text->whereDoesntHave('imageGeneration')->whereDoesntHave('audioGeneration')->where('created_at','<=',now()->subMinutes(4)));
@@ -52,11 +52,12 @@ class LlmBudget {
         });
     }
     public function settle(LlmRequest $request, ?int $cost, string $status, ?string $providerId=null): void {
+        if ($request->funding === 'imported') return;
         $this->expireOverdue($request->user_id);
         DB::transaction(function () use ($request,$cost,$status,$providerId) {
             $u = User::whereKey($request->user_id)->lockForUpdate()->firstOrFail();
             $r = LlmRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
-            if (!in_array($r->status,['reserved','uncertain'])) return;
+            if ($r->funding === 'imported' || !in_array($r->status,['reserved','uncertain'])) return;
             // Unknown costs remain reserved until an operator reconciles provider billing.
             if ($r->funding === 'platform' && $cost !== null) {
                 $u->llm_reserved -= $r->reserved; $u->llm_spent += $cost; $u->save();

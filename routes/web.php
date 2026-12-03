@@ -29,6 +29,8 @@ Route::get('/p/{token}', [\App\Http\Controllers\PlayController::class, 'publicSh
 Route::get('/p/{token}/{kind}/{id}', [\App\Http\Controllers\PublicPlayController::class, 'media'])->where('token', '[A-Za-z0-9_-]{22}')->whereIn('kind', ['image', 'audio', 'video'])->name('public.play.media');
 
 Route::middleware('auth')->group(function () {
+    Route::post('/stories/import', [\App\Http\Controllers\StoryArchiveController::class, 'import'])->name('stories.import');
+    Route::get('/stories/{story}/export', [\App\Http\Controllers\StoryArchiveController::class, 'export'])->name('stories.export');
     Route::post('/stories/{story}/public-play', [\App\Http\Controllers\PublicPlayController::class, 'enable'])->name('public.play.enable');
     Route::delete('/stories/{story}/public-play', [\App\Http\Controllers\PublicPlayController::class, 'disable']);
     Route::get('/stories/{story}/characters', [\App\Http\Controllers\CharacterController::class, 'index'])->name('characters.index');

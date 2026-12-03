@@ -14,7 +14,7 @@ class ReconcileImageCosts extends Command {
     $user=User::whereKey($job->user_id)->lockForUpdate()->first();
     $entry=LlmRequest::whereKey($job->llm_request_id)->lockForUpdate()->first();
     $image=ImageGeneration::whereKey($job->id)->lockForUpdate()->first();
-    if(!$user||!$entry||$entry->user_id!==$user->id||$image->status!=='completed'||($entry->cost!==null && $entry->cost>0))return;
+    if(!$user||!$entry||$entry->funding==='imported'||$entry->user_id!==$user->id||$image->status!=='completed'||($entry->cost!==null && $entry->cost>0))return;
     $cost=$pricing->upstreamCost($image->usage??[]);if($cost===null)return;
     if($entry->funding==='platform'){
      if(in_array($entry->status,['reserved','uncertain']))$user->llm_reserved-=$entry->reserved;

@@ -44,13 +44,26 @@
         </section>
         <section class="mb-8 rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-7">
             <h2 class="font-serif text-2xl">Chat responses</h2>
-            <form method="POST" action="{{ route('ai.preferences') }}" class="mt-5 space-y-4">
+            <form
+                method="POST"
+                action="{{ route('ai.preferences') }}"
+                class="mt-5 space-y-4"
+            >
                 @csrf @method('PUT')
                 <label class="field">Maximum response tokens
-                    <input type="number" name="chat_max_output_tokens" min="1024" max="131072" step="1" required
-                        value="{{ old('chat_max_output_tokens', $user->chat_max_output_tokens ?? config('story.max_output_tokens')) }}">
+                    <input
+                        type="number"
+                        name="chat_max_output_tokens"
+                        min="1024"
+                        max="131072"
+                        step="1"
+                        required
+                        value="{{ old('chat_max_output_tokens', $user->chat_max_output_tokens ?? config('story.max_output_tokens')) }}"
+                    >
                 </label>
-                <p class="text-sm text-stone-500 dark:text-stone-400">Default: 16,384 tokens (16K). Includes the reply and proposed changes. A higher limit allows longer proposals and increases the maximum credit reservation. The selected model may have a lower output limit.</p>
+                <p class="text-sm text-stone-500 dark:text-stone-400">Default: 16,384 tokens (16K). Includes the reply
+                    and proposed changes. A higher limit allows longer proposals and increases the maximum credit
+                    reservation. The selected model may have a lower output limit.</p>
                 <button class="btn-primary">Save response limit</button>
             </form>
         </section>
@@ -130,8 +143,12 @@
                             ><span class="font-medium">{{ $call->model }}</span><span
                                     class="text-stone-500">{{ $call->imageGeneration ? 'Image · ' . $call->imageGeneration->name : ($call->audioGeneration ? 'Audio · ' . $call->audioGeneration->name : ($call->videoGeneration ? 'Video · ' . $call->videoGeneration->name : ($call->story_id ? 'Story companion' : 'Companion'))) }}</span><span>{{ $call->cost === null ? 'Cost pending' : '$' . number_format($call->cost / 1000000, 6) }}</span><span
                                     class="text-stone-500"
-                                >{{ $call->imageGeneration?->status ?? $call->status }} ·
-                                    {{ $call->created_at?->format('M j, H:i') ?? 'Date unavailable' }}</span></span></summary>
+                                >
+                                    @if ($call->funding === 'imported')
+                                        Imported history · No charge ·
+                                    @endif{{ $call->imageGeneration?->status ?? $call->status }} ·
+                                    {{ $call->created_at?->format('M j, H:i') ?? 'Date unavailable' }}
+                                </span></span></summary>
                         <div
                             class="border-t border-stone-200 p-4 dark:border-stone-700"
                             :aria-busy="busy"

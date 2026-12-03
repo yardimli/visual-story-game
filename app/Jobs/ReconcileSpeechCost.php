@@ -12,7 +12,7 @@ class ReconcileSpeechCost implements ShouldQueue {
  public $tries=20;public $timeout=30;
  public function __construct(public int $id){}
  public function handle(LlmBudget $budget):void {
-  $g=AudioGeneration::find($this->id);$a=$g?->accounting;if(!$a||$a->status!=='uncertain'||!$g->provider_request_id)return;
+  $g=AudioGeneration::find($this->id);$a=$g?->accounting;if(!$a||$a->funding==='imported'||$a->status!=='uncertain'||!$g->provider_request_id)return;
   $u=User::findOrFail($a->user_id);$key=$a->funding==='personal'?$u->openrouter_key:config('story.openrouter_key');
   try{$r=Http::withToken($key)->withHeaders(['HTTP-Referer'=>config('story.openrouter_referer'),'X-OpenRouter-Title'=>config('app.name')])->timeout(20)->get('https://openrouter.ai/api/v1/generation',['id'=>$g->provider_request_id]);
    $d=$r->successful()?($r->json('data')??[]):[];$cost=$budget->tokenCost($a->pricing_snapshot,['prompt_tokens'=>$d['native_tokens_prompt']??null,'completion_tokens'=>$d['native_tokens_completion']??null],$g->started_at??now());

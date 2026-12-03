@@ -2,7 +2,7 @@
     <main
         @companion-filled.window="create=true"
         class="mx-auto max-w-7xl px-5 py-12 lg:px-8"
-        x-data="{ create: {{ $errors->any() ? 'true' : 'false' }} }"
+        x-data="{ create: {{ $errors->has('title') ? 'true' : 'false' }}, importOpen: {{ $errors->has('archive') ? 'true' : 'false' }}, importing: false }"
     >
         <div class="mb-10 flex flex-wrap items-end justify-between gap-6">
             <div>
@@ -11,11 +11,86 @@
                 <p class="mt-4 max-w-xl text-stone-500 dark:text-stone-400">A single page or an entire adventure. Plan
                     the story, shape the world, and bring every page to life.</p>
             </div>
-            <button
-                @click="create = !create"
-                class="btn-primary"
-            >+ Create a story</button>
+            <div class="flex flex-wrap items-center gap-3">
+                <button
+                    type="button"
+                    @click="importOpen = true"
+                    class="btn-secondary"
+                >Import game</button>
+                <button
+                    @click="create = !create"
+                    class="btn-primary"
+                >+ Create a story</button>
+            </div>
         </div>
+        <dialog
+            x-ref="importDialog"
+            class="create-story-dialog dialog-panel rounded-2xl p-6 sm:p-10"
+            aria-labelledby="import-story-title"
+            aria-describedby="import-story-description"
+            @close="importOpen=false"
+            x-effect="if(importOpen) $refs.importDialog.showModal(); else $refs.importDialog.close()"
+        >
+            <header>
+                <h2
+                    id="import-story-title"
+                    class="mb-4 font-serif text-3xl"
+                >Import a game</h2>
+            </header>
+            <div class="dialog-scroll-body">
+                <p
+                    id="import-story-description"
+                    class="mb-8 max-w-2xl leading-relaxed text-stone-500 dark:text-stone-400"
+                >Restore a game ZIP as a new story, including
+                    media, chats, and API history. Imported API logs do not use your balance. Maximum
+                    {{ number_format(config('archive.max_upload_kb') / 1024) }} MB.</p>
+                <form
+                    id="import-story-form"
+                    action="{{ route('stories.import') }}"
+                    method="POST"
+                    enctype="multipart/form-data"
+                    class="space-y-5"
+                    @submit="importing = true"
+                >
+                    @csrf
+                    <label
+                        for="game-archive"
+                        class="block text-sm font-semibold"
+                    >Game ZIP archive</label>
+                    <div class="mt-4 flex flex-wrap items-center gap-3">
+                        <input
+                            id="game-archive"
+                            name="archive"
+                            type="file"
+                            accept=".zip,application/zip"
+                            required
+                            autofocus
+                            class="max-w-full text-sm"
+                        >
+                    </div>
+                    @error('archive')
+                        <p
+                            class="mt-3 text-sm text-red-600"
+                            role="alert"
+                        >{{ $message }}</p>
+                    @enderror
+                </form>
+            </div>
+            <footer class="dialog-actions flex justify-end gap-3">
+                <button
+                    type="submit"
+                    form="import-story-form"
+                    class="btn-primary"
+                    :disabled="importing"
+                    x-text="importing ? 'Importing…' : 'Import game'"
+                >Import game</button>
+                <button
+                    type="button"
+                    class="btn-secondary"
+                    @click="importOpen=false"
+                >Cancel</button>
+            </footer>
+        </dialog>
         <dialog
             x-ref="createDialog"
             class="create-story-dialog dialog-panel rounded-2xl p-6 sm:p-10"
@@ -112,7 +187,10 @@
                         >Open story →</a><a
                             class="underline"
                             href="{{ route('dashboard', ['history' => $story->id]) }}#story-history"
-                        >History</a></div>
+                        >History</a><a
+                            class="underline"
+                            href="{{ route('stories.export', $story) }}"
+                        >Export game</a></div>
                 </article>
             @empty
                 <div
@@ -121,7 +199,8 @@
                         class="mx-auto mb-5 grid h-16 w-16 place-items-center rounded-full bg-amber-100 dark:bg-amber-950 font-serif text-3xl">
                         ✧</div>
                     <h3 class="font-serif text-2xl">Every world begins with an idea.</h3>
-                    <p class="mx-auto mt-3 max-w-md text-sm leading-6 text-stone-500 dark:text-stone-400">Create a story
+                    <p class="mx-auto mt-3 max-w-md text-sm leading-6 text-stone-500 dark:text-stone-400">Create a
+                        story
                         to open your workspace. Your writing, page plans, reference images, and AI collaborator will
                         live together.</p><button
                         @click="create=true"
