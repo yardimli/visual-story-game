@@ -21,6 +21,32 @@ class ImageStorageTest extends TestCase
         $this->assertSame($mask,umask());
     }
 
+    public function test_existing_shared_directories_do_not_trigger_flysystem_chmod(): void
+    {
+        $disk=Storage::fake('local');
+        $disk->makeDirectory('stories/123/generated');
+        // Reproduce an adapter that rejects mkdir/visibility changes, as it does
+        // for directories owned by ubuntu when PHP runs as www-data.
+        $shared=\Mockery::mock($disk);
+        $shared->shouldNotReceive('makeDirectory');
+        $shared->shouldNotReceive('setVisibility');
+        Storage::shouldReceive('disk')->with('local')->andReturn($shared);
+        $this->assertSame('stories/123/generated',app(ImageStorage::class)->prepare(123));
+        $this->assertSame([], $disk->allFiles());
+    }
+
+    public function test_new_story_under_shared_parent_does_not_chmod_the_parent(): void
+    {
+        $disk=Storage::fake('local');$disk->makeDirectory('stories');
+        $shared=\Mockery::mock($disk);
+        $shared->shouldNotReceive('makeDirectory');
+        $shared->shouldNotReceive('setVisibility');
+        Storage::shouldReceive('disk')->with('local')->andReturn($shared);
+        $this->assertSame('stories/123/generated',app(ImageStorage::class)->prepare(123));
+        $this->assertTrue($disk->directoryExists('stories/123/generated'));
+        $this->assertSame([], $disk->allFiles());
+    }
+
     public function test_a_file_blocking_the_directory_produces_actionable_error(): void
     {
         Storage::fake('local');Storage::disk('local')->put('stories','blocked');

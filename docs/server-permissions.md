@@ -32,7 +32,7 @@ Keep cron under `ubuntu`. For example, with actual project and PHP paths:
 * * * * * umask 0007; cd /absolute/project/path && /usr/bin/php artisan schedule:run >> /absolute/project/path/storage/logs/scheduler.log 2>&1
 ```
 
-The shell's umask matters for redirection because it happens before PHP starts. Application bootstrap also sets umask `0007` on Unix for web requests, Artisan, cron, and workers. Image operations prepare owned directories with explicit shared-group modes and perform a write check before making paid AI calls. They cannot repair another user's inaccessible parent directory or change OS group membership.
+The shell's umask matters for redirection because it happens before PHP starts. Application bootstrap also sets umask `0007` on Unix for web requests, Artisan, cron, and workers. Image operations create missing directories with shared-group modes, preserve existing directory permissions and ACLs, and perform a write/delete check before making paid AI calls. They do not call Flysystem mkdir on existing directories, because that operation attempts chmod even when group write access is already valid. They cannot repair another user's inaccessible parent directory or change OS group membership.
 
 After deploying, verify **as both identities**, using an existing story ID:
 

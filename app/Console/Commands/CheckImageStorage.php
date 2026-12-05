@@ -15,10 +15,11 @@ class CheckImageStorage extends Command
     {
         $story = Story::find($this->argument('story'));
         if (!$story) { $this->error('Story not found.'); return self::FAILURE; }
+        if(function_exists('posix_geteuid'))$this->line('Effective user ID: '.posix_geteuid().'; group IDs: '.implode(',',posix_getgroups()));
         try {
             $directory = $storage->prepare($story->id);
             $this->info('Image storage write check passed: '.Storage::disk('local')->path($directory));
-            $this->line('Run this command as both the web server user and the image queue worker user. Owned directories use the configured shared-group permissions.');
+            $this->line('Run this command as both the web server user and the image queue worker user. New directories use the configured shared-group permissions; existing permissions are preserved.');
             return self::SUCCESS;
         } catch (\Throwable $error) {
             $this->error($error->getMessage());
