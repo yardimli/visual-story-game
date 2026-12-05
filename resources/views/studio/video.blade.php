@@ -258,16 +258,16 @@
                             </div>
                         </template>
                     </div>
-                    <p
-                        class="text-sm whitespace-pre-wrap"
-                        x-text="job.prompt"
-                    ></p>
                     <template x-if="job.url"><video
                             :src="job.url"
                             controls
                             preload="metadata"
                             class="w-full"
                         ></video></template>
+                    <details x-data="{ promptOpen: false }" @toggle="promptOpen = $el.open">
+                        <summary class="cursor-pointer text-sm underline underline-offset-2" x-text="promptOpen ? 'Collapse prompt' : 'Expand prompt'">Expand prompt</summary>
+                        <p class="mt-3 whitespace-pre-wrap break-words text-sm" x-text="job.prompt"></p>
+                    </details>
                     <div
                         x-show="!['draft','completed','failed','cancelled'].includes(job.status)"
                         class="flex items-center gap-3 text-sm"
