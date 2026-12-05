@@ -9,6 +9,29 @@ use Illuminate\Support\Str;
 use Tests\TestCase;
 class SceneAuthoringTest extends TestCase {
  use RefreshDatabase;
+ public function test_scene_order_survives_save_and_reload():void {
+  [$u,$s,$p,$doc]=$this->setupScene();
+  $first=$doc['visuals'][0];$first['hotspots']=[];$first['sound_id']='silent';
+  $second=$first;unset($second['sound_id']);$second['id']=(string)Str::uuid();$second['name']='Second scene';
+  $third=$second;$third['id']=(string)Str::uuid();$third['name']='Third scene';
+  $p->update(['visual_document'=>['visuals'=>[$first,$second,$third]]]);
+  foreach([[$third,$first,$second],[$second,$third,$first]] as $order){
+   $ids=array_column($order,'id');
+   $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>['visuals'=>$order]])->assertOk();
+   $this->assertSame($ids,array_column($p->fresh()->visual_document['visuals'],'id'));
+   $this->assertSame($ids,array_column($this->getJson(route('visuals.show',[$s,$p]))->assertOk()->json('document.visuals'),'id'));
+  }
+ }
+ public function test_clickable_area_order_with_optional_settings_survives_reload():void {
+  [$u,$s,$p,$doc]=$this->setupScene();
+  $first=$doc['visuals'][0]['hotspots'][0];$first['sound_id']='silent';
+  $second=$first;unset($second['sound_id']);$second['id']=(string)Str::uuid();$second['label']='Second area';
+  $doc['visuals'][0]['hotspots']=[$second,$first];
+  $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->visual_revision,'document'=>$doc])->assertOk();
+  $saved=$this->getJson(route('visuals.show',[$s,$p]))->assertOk()->json('document.visuals.0.hotspots');
+  $this->assertTrue(array_is_list($saved));
+  $this->assertSame([$second['id'],$first['id']],array_column($saved,'id'));
+ }
  public function test_explicit_interaction_flow_and_custom_dual_labels_round_trip():void {
   [$u,$s,$p,$doc]=$this->setupScene();
   $h=&$doc['visuals'][0]['hotspots'][0];

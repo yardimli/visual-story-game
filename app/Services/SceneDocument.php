@@ -110,6 +110,7 @@ class SceneDocument {
    'visuals.*.hotspots.*.inventory_rules.*.description_position'=>'sometimes|in:top,bottom',
    'visuals.*.hotspots.*.choices.*.description_position'=>'sometimes|in:top,bottom,area_top,area_bottom',
   ])->validate();
+  $v=$this->restoreListOrder($v,$document);
   foreach($v['visuals'] as &$visual)foreach($visual['hotspots'] as &$area)if(!in_array($area['action'],['pickup','inspect','transition'],true))$area['target_id']=null;
   unset($visual,$area);
   $visuals=collect($v['visuals'])->keyBy('id');
@@ -183,6 +184,13 @@ class SceneDocument {
    }
   }
   return $v;
+ }
+ // Wildcard validation creates numeric keys in rule order when optional fields
+ // differ between items. Restore list indexes before iterating or JSON encoding.
+ private function restoreListOrder(array $validated,array $source): array {
+  foreach($validated as $key=>$value)if(is_array($value) && isset($source[$key]) && is_array($source[$key]))$validated[$key]=$this->restoreListOrder($value,$source[$key]);
+  if(array_is_list($source)){ksort($validated,SORT_NUMERIC);return array_values($validated);}
+  return $validated;
  }
  private function invalid(string $message): void {throw ValidationException::withMessages(['visuals'=>$message]);}
 }
