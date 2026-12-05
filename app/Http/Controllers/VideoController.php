@@ -40,6 +40,7 @@ class VideoController extends Controller
             }
         }
 
+        $used = $this->usedVideoIds($story);
         return response()->json([
             'image_categories' => ImageCategoryController::categories($story),
             'engines' => app(VideoEngines::class)->all(),
@@ -49,7 +50,7 @@ class VideoController extends Controller
                 ->sortBy(fn ($asset) => $assetOrder[$asset->id] ?? PHP_INT_MAX)
                 ->map(fn ($asset) => ['id' => $asset->id, 'name' => $asset->name, 'url' => route('assets.show', $asset),
                     'composition' => $compositions[$asset->id] ?? null, 'category' => $asset->role === 'character' ? 'characters' : ($assetCategories[$asset->id] ?? 'scene')])->values(),
-            'jobs' => VideoGeneration::where('story_id', $story->id)->latest()->get()->map->presentation(),
+            'jobs' => VideoGeneration::where('story_id', $story->id)->latest()->get()->map(fn ($job) => $job->presentation() + ['in_use' => in_array($job->id, $used)]),
         ]);
     }
 
@@ -95,6 +96,33 @@ class VideoController extends Controller
         });
 
         return response()->json($video->fresh()->presentation(), 202);
+    }
+
+    private function usedVideoIds(Story $story): array
+    {
+        $ids = [];
+        foreach ($story->pages()->get() as $page) {
+            foreach ($page->visual_document['visuals'] ?? [] as $visual) {
+                if (!empty($visual['intro_video_id'])) $ids[] = $visual['intro_video_id'];
+                foreach ($visual['hotspots'] ?? [] as $area) {
+                    if (!empty($area['action_video_id'])) $ids[] = $area['action_video_id'];
+                }
+            }
+        }
+        return array_unique($ids);
+    }
+
+    public function archive(Request $request, Story $story, VideoGeneration $video)
+    {
+        $this->owner($request, $story, $video);
+        $data = $request->validate(['archived' => 'required|boolean']);
+        return DB::transaction(function () use ($story, $video, $data) {
+            $job = VideoGeneration::whereKey($video->id)->lockForUpdate()->firstOrFail();
+            abort_unless(in_array($job->status, ['draft', 'completed', 'failed', 'cancelled']), 409, 'Wait for this job to finish before archiving it.');
+            abort_if($data['archived'] && in_array($job->id, $this->usedVideoIds($story)), 409, 'Remove this video from its scenes before archiving it.');
+            $job->update(['archived_at' => $data['archived'] ? now() : null]);
+            return response()->json($job->presentation());
+        });
     }
 
     public function cancel(Request $request, Story $story, VideoGeneration $video, \App\Services\VideoCancellation $cancellation)

@@ -134,3 +134,20 @@ test('reference selection preserves order, enforces limit and survives draft edi
     await video.pollStatuses();
     assert.equal(calls.length, 1);
 });
+
+test('archive hides videos and bulk generation skips archived drafts', async () => {
+    const video = storyVideo('/videos', '/assets');
+    video.jobs = [{id: 'hidden', status: 'draft', archived: true}, {id: 'visible', status: 'draft'}];
+    assert.deepEqual(video.visibleJobs.map(job => job.id), ['visible']);
+    assert.equal(video.archivedCount, 1);
+    video.showArchived = true;
+    assert.equal(video.visibleJobs.length, 2);
+    const calls = [];
+    video.request = async (...args) => {calls.push(args);};
+    video.load = async () => {};
+    await video.queueAll();
+    assert.deepEqual(calls, [['/visible/queue', 'POST']]);
+    await video.archive(video.jobs[0]);
+    assert.deepEqual(calls[1], ['/hidden/archive', 'PATCH', {archived: false}]);
+    assert.equal(video.notice, 'Video restored.');
+});

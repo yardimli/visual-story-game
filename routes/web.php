@@ -44,6 +44,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/stories/{story}/videos', [\App\Http\Controllers\VideoController::class, 'store']);
     Route::patch('/stories/{story}/videos/{video}', [\App\Http\Controllers\VideoController::class, 'update']);
     Route::delete('/stories/{story}/videos/{video}', [\App\Http\Controllers\VideoController::class, 'destroy']);
+    Route::patch('/stories/{story}/videos/{video}/archive', [\App\Http\Controllers\VideoController::class, 'archive']);
     Route::post('/stories/{story}/videos/{video}/cancel', [\App\Http\Controllers\VideoController::class, 'cancel']);
     Route::post('/stories/{story}/videos/{video}/queue', [\App\Http\Controllers\VideoController::class, 'queue']);
     Route::get('/stories/{story}/videos/{video}/frame/{frame}', [\App\Http\Controllers\VideoController::class, 'frame'])->whereIn('frame', ['first','last'])->name('videos.frame');

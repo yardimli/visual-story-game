@@ -21,6 +21,19 @@ export function storyVideo(url, uploadUrl) {
             if (ids.length < (this.engines[this.form.engine]?.max_references || 0) && !ids.includes(id)) ids.push(id);
         },
         jobs: [],
+        showArchived: false,
+        get visibleJobs() {
+            return this.jobs.filter(job => this.showArchived || !job.archived);
+        },
+        get archivedCount() {
+            return this.jobs.filter(job => job.archived).length;
+        },
+        archive(job) {
+            return this.perform(async () => {
+                await this.request(`/${job.id}/archive`, 'PATCH', { archived: !job.archived });
+                this.notice = job.archived ? 'Video restored.' : 'Video archived.';
+            });
+        },
         form: { name: '', prompt: '', engine: '', parameters: {}, first_asset_id: '', last_asset_id: '', reference_asset_ids: [] },
         editing: null,
         busy: false,
@@ -189,7 +202,7 @@ export function storyVideo(url, uploadUrl) {
         },
         queueAll() {
             return this.perform(async () => {
-                for (const job of this.jobs.filter((item) => item.status === 'draft'))
+                for (const job of this.jobs.filter((item) => item.status === 'draft' && !item.archived))
                     await this.request(`/${job.id}/queue`, 'POST');
             });
         },

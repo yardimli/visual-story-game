@@ -17,7 +17,7 @@ class VideoGeneration extends Model
 
     protected $casts = [
         'parameters' => 'array', 'reference_asset_ids' => 'array', 'reference_paths' => 'array', 'seed' => 'integer', 'engine_version' => 'integer',
-        'queued_at' => 'datetime', 'started_at' => 'datetime',
+        'archived_at' => 'datetime', 'queued_at' => 'datetime', 'started_at' => 'datetime',
         'heartbeat_at' => 'datetime', 'completed_at' => 'datetime',
     ];
 
@@ -31,6 +31,7 @@ class VideoGeneration extends Model
     public function presentation(): array
     {
         return $this->toArray() + [
+            'archived' => (bool) $this->archived_at,
             'first_frame_url' => $this->story_id ? ($this->first_path ? route('videos.frame', [$this->story_id, $this, 'first']) : ($this->first_asset_id ? route('assets.show', $this->first_asset_id) : null)) : null,
             'last_frame_url' => $this->story_id ? ($this->last_path ? route('videos.frame', [$this->story_id, $this, 'last']) : ($this->last_asset_id ? route('assets.show', $this->last_asset_id) : null)) : null,
             'has_last_frame' => (bool) $this->last_path,

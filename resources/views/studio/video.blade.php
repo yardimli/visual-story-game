@@ -14,9 +14,10 @@
         <button
             type="button"
             class="btn-secondary"
-            :disabled="busy || !jobs.some(j=>j.status==='draft')"
+            :disabled="busy || !jobs.some(j=>j.status==='draft' && !j.archived)"
             @click="$busy($el, async () => (queueAll()))"
         >Generate all pending</button>
+        <button type="button" class="btn-secondary" x-show="archivedCount || showArchived" @click="showArchived = !showArchived" x-text="showArchived ? 'Hide archived videos' : 'Show archived videos (' + archivedCount + ')'"></button>
     </header>
     <p
         x-show="error"
@@ -50,7 +51,8 @@
                     :disabled="busy"
                     @click="$refs.videoFormDialog.close()"
                 >Close</button>
-            </header>
+                <button type="button" class="btn-secondary" x-show="archivedCount || showArchived" @click="showArchived = !showArchived" x-text="showArchived ? 'Hide archived videos' : 'Show archived videos (' + archivedCount + ')'"></button>
+    </header>
             <div class="dialog-scroll-body space-y-4">
                 <p
                     x-show="error"
@@ -197,12 +199,12 @@
     <div class="min-w-0 space-y-4">
 
         <p
-            x-show="!jobs.length"
+            x-show="!visibleJobs.length"
             class="text-sm"
         >No videos yet. Create one here or ask the chat to prepare a video draft.</p>
         <div class="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
             <template
-                x-for="job in jobs"
+                x-for="job in visibleJobs"
                 :key="job.id"
             >
                 <article class="space-y-3 rounded-xl border border-stone-300 p-4">
@@ -212,7 +214,7 @@
                             x-text="job.name"
                         ></h4><span
                             class="text-xs"
-                            x-text="status(job)"
+                            x-text="job.archived ? 'Archived · ' + status(job) : status(job)"
                         ></span>
                     </div>
                     <p
@@ -292,7 +294,7 @@
                     <div class="flex flex-wrap gap-2">
                         <button
                             type="button"
-                            x-show="job.status==='draft'"
+                            x-show="job.status==='draft' && !job.archived"
                             class="btn-primary"
                             :disabled="busy"
                             @click="edit(job)"
@@ -300,7 +302,7 @@
                         ></button>
                         <button
                             type="button"
-                            x-show="job.status==='draft'"
+                            x-show="job.status==='draft' && !job.archived"
                             class="btn-secondary"
                             :disabled="busy"
                             @click="edit(job)"
@@ -325,6 +327,7 @@
                             :disabled="busy"
                             @click="$busy($el, async () => (remove(job)))"
                         >Delete</button>
+                        <button type="button" class="btn-secondary" x-show="['draft','completed','failed','cancelled'].includes(job.status) && (job.archived || !job.in_use)" :disabled="busy" @click="archive(job)" x-text="job.archived ? 'Restore video' : 'Archive video'"></button>
                         <button type="button" class="btn" x-show="!['draft','completed','failed','cancelled','cancelling'].includes(job.status)" :disabled="busy" @click="cancel(job)">Cancel generation</button>
                     </div>
                 </article>
@@ -365,7 +368,8 @@
                     class="btn-secondary ml-auto"
                     @click="framePicker=null"
                 >Close</button>
-            </header>
+                <button type="button" class="btn-secondary" x-show="archivedCount || showArchived" @click="showArchived = !showArchived" x-text="showArchived ? 'Hide archived videos' : 'Show archived videos (' + archivedCount + ')'"></button>
+    </header>
             <div class="min-h-0 overflow-y-auto">
                 <p
                     x-show="!frameImages.length"

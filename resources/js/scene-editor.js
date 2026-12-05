@@ -234,7 +234,7 @@ export function sceneEditor(options) {
                     const response = await fetch(options.videoUrl, { headers: { Accept: 'application/json' } });
                     if (!response.ok) throw new Error('Could not load scene videos. Try again.');
                     const data = await response.json();
-                    this.introVideos = data.jobs.filter((job) => job.status === 'completed' && job.url);
+                    this.introVideos = data.jobs.filter((job) => job.status === 'completed' && !job.archived && job.url);
                 } catch (error) {
                     this.introVideosError = error.message;
                 } finally {

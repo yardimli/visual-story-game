@@ -25,7 +25,7 @@ class AppServiceProvider extends ServiceProvider
                 || ! in_array('video', explode(',', $event->queue)) || time() - $lastVideoScan < 60) return;
             $lastVideoScan = time();
             // Recover pre-existing transfers when a worker starts, even without a scheduler.
-            \App\Models\VideoGeneration::whereNotIn('status', ['draft', 'completed', 'failed'])
+            \App\Models\VideoGeneration::whereNotIn('status', ['draft', 'completed', 'failed', 'cancelled'])
                 ->each(fn ($video) => \App\Jobs\SyncVideo::dispatch($video->id), 100);
         });
     }

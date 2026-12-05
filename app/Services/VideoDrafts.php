@@ -41,6 +41,7 @@ class VideoDrafts
     public function queue(VideoGeneration $job): void
     {
         abort_unless(in_array(config('video.mode'), ['hub', 'relay']), 422, 'Set VIDEO_MODE to hub or relay.');
+        abort_if($job->archived_at, 409, 'Restore this video before generating it.');
         if ($job->status !== 'draft') {
             return;
         }

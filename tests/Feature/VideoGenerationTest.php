@@ -252,6 +252,43 @@ class VideoGenerationTest extends TestCase
         $this->get(route('videos.frame', [$this->story, $video, 'first']))->assertNotFound();
     }
 
+    public function test_video_archive_restore_preserves_file_and_checks_ownership(): void
+    {
+        $job = $this->queued();
+        $job->update(['status' => 'completed', 'output_path' => 'videos/test.mp4']);
+        Storage::disk('local')->put('videos/test.mp4', 'video bytes');
+        $url = '/stories/'.$this->story->id.'/videos/'.$job->id.'/archive';
+        $this->patchJson($url, ['archived' => true])->assertOk()->assertJsonPath('archived', true);
+        Storage::disk('local')->assertExists('videos/test.mp4');
+        $this->getJson(route('videos.index', $this->story))->assertOk()->assertJsonPath('jobs.0.archived', true);
+        $this->get(route('videos.file', [$this->story, $job]))->assertOk();
+        $this->patchJson($url, ['archived' => false])->assertOk()->assertJsonPath('archived', false);
+        $this->actingAs(User::factory()->create())->patchJson($url, ['archived' => true])->assertNotFound();
+    }
+
+    public function test_active_and_used_videos_cannot_be_archived(): void
+    {
+        $job = $this->queued();
+        $url = '/stories/'.$this->story->id.'/videos/'.$job->id.'/archive';
+        $this->patchJson($url, ['archived' => true])->assertConflict();
+        $job->update(['status' => 'completed']);
+        $page = $this->story->pages()->create(['title' => 'Room', 'position' => 0, 'visual_document' => ['visuals' => [['intro_video_id' => $job->id]]]]);
+        $this->patchJson($url, ['archived' => true])->assertConflict();
+        $page->update(['visual_document' => ['visuals' => [['hotspots' => [['action_video_id' => $job->id]]]]]]);
+        $this->patchJson($url, ['archived' => true])->assertConflict();
+        $this->getJson(route('videos.index', $this->story))->assertOk()->assertJsonPath('jobs.0.in_use', true);
+    }
+
+    public function test_archived_draft_must_be_restored_before_queueing(): void
+    {
+        $job = app(VideoDrafts::class)->save($this->story, $this->fields);
+        $base = '/stories/'.$this->story->id.'/videos/'.$job->id;
+        $this->patchJson($base.'/archive', ['archived' => true])->assertOk();
+        $this->postJson($base.'/queue')->assertConflict();
+        $this->patchJson($base.'/archive', ['archived' => false])->assertOk();
+        $this->postJson($base.'/queue')->assertAccepted();
+    }
+
     public function test_queued_cancellation_is_terminal_and_owned(): void
     {
         $job = $this->queued();
