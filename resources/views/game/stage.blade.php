@@ -313,8 +313,8 @@
                                     :disabled="narrationSpeaking || (!!modal?.text && !completed) || !objects.some(v => v.id === action.target_id)"
                                 ><span class="choice-arrow" aria-hidden="true">&#10095;&#10095;</span><span x-text="action.label"></span></button>
                             </template>
-                            <button type="button" class="game-action game-choice game-choice-close" @click.stop="closeDialogue();modal=null"
-                            ><span class="choice-arrow" aria-hidden="true">&#10095;&#10095;</span><span>Close</span></button>
+                            <button type="button" class="game-action game-choice game-choice-close" x-show="showDialogClose(inventoryActions.length > 0)" @click.stop="closeDialogue();modal=null"
+                            ><span class="choice-arrow" aria-hidden="true">&#10095;&#10095;</span><span x-text="dialogCloseLabel"></span></button>
                         </footer>
                     </div>
                 </template>

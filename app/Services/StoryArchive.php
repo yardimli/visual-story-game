@@ -315,7 +315,7 @@ class StoryArchive
 
     private function revisionSnapshot(array $snapshot): array
     {
-        $storyFields = ['ui_theme', 'cover_asset_id', 'title', 'premise', 'genre', 'language', 'style', 'bible',
+        $storyFields = ['dialog_settings','ui_theme', 'cover_asset_id', 'title', 'premise', 'genre', 'language', 'style', 'bible',
             'llm_model', 'image_model', 'inventory_document', 'game_flags', 'gameplay_messages',
             'unavailable_text', 'unavailable_timeout_ms', 'cursor_tooltips'];
         $pageFields = ['id', 'position', 'title', 'narrative', 'interaction_plan', 'narrative_delta',

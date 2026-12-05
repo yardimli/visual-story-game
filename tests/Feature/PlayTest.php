@@ -9,6 +9,19 @@ class PlayTest extends TestCase {
   $u=User::factory()->create();$s=Story::create(['user_id'=>$u->id,'title'=>'House','premise'=>'Explore','game_flags'=>[['key'=>'open','label'=>'Open','initial'=>false]],'inventory_document'=>['visuals'=>[['id'=>'key','kind'=>'object','name'=>'Key']]]]);
   $p=$s->pages()->create(['position'=>1,'title'=>'Porch','visual_document'=>['visuals'=>[['id'=>'porch','kind'=>'scene','name'=>'Porch','asset_id'=>null,'hotspots'=>[]]]]]);return [$u,$s,$p];
  }
+ public function test_dialog_settings_save_validate_and_reach_editor_and_player():void {
+  [$u,$s,$p]=$this->story();$this->actingAs($u);
+  $payload=['revision'=>$s->fresh()->revision,'title'=>$s->title,'premise'=>$s->premise,'language'=>'English','dialog_settings'=>['close_label'=>'Back to the story','hide_close_with_actions'=>'1']];
+  $this->putJson(route('stories.update',$s),$payload)->assertOk()->assertJsonPath('dialog_settings.hide_close_with_actions',true);
+  $this->getJson(route('visuals.show',[$s,$p]))->assertOk()->assertJsonPath('dialog_settings.close_label','Back to the story');
+  $this->get(route('stories.play',[$s,'page'=>$p->id]))->assertOk()->assertViewHas('game',fn($g)=>$g['dialogSettings']===['close_label'=>'Back to the story','hide_close_with_actions'=>true]);
+  $payload['revision']=$s->fresh()->revision;$payload['dialog_settings']['hide_close_with_actions']='0';
+  $this->putJson(route('stories.update',$s),$payload)->assertOk()->assertJsonPath('dialog_settings.hide_close_with_actions',false);
+  $payload['revision']=$s->fresh()->revision;$payload['dialog_settings']['close_label']='';
+  $this->putJson(route('stories.update',$s),$payload)->assertUnprocessable();
+  $payload['dialog_settings']['close_label']=str_repeat('x',81);
+  $this->putJson(route('stories.update',$s),$payload)->assertUnprocessable();
+ }
  public function test_player_is_owner_only_and_renders_without_the_builder():void {
   [$u,$s,$p]=$this->story();$url=route('stories.play',[$s,'page'=>$p->id,'scene'=>'porch','inventory'=>['key'],'flags'=>['open']]);
   $this->get($url)->assertRedirect(route('login'));

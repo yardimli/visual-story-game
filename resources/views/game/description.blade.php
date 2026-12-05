@@ -30,8 +30,8 @@
                     @click.stop="runPresentedAction()"
                 ><span class="choice-arrow" aria-hidden="true">&#10095;&#10095;</span><span x-text="buttonLabel(currentHotspots.find(h=>h.id===narration.actionAreaId))"></span></button>
             </template>
-            <button type="button" class="game-action game-choice game-choice-close" @click.stop="closeDialogue()"
-            ><span class="choice-arrow" aria-hidden="true">&#10095;&#10095;</span><span>Close</span></button>
+            <button type="button" class="game-action game-choice game-choice-close" x-show="showDialogClose(!independentScene && narration?.actionAreaId && currentHotspots.some(h=>h.id===narration.actionAreaId))" @click.stop="closeDialogue()"
+            ><span class="choice-arrow" aria-hidden="true">&#10095;&#10095;</span><span x-text="dialogCloseLabel"></span></button>
         </div>
     @endif
 </div>

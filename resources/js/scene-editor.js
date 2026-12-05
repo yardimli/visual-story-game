@@ -262,6 +262,8 @@ export function sceneEditor(options) {
                     }, 1000);
                 watchNotices(this, { status: 'success', error: 'error', uploadStatus: 'success' });
                 window.vsgSceneEditor = this;
+                this.dialogSettingsListener = (e) => { this.dialogSettings = e.detail || {}; };
+                window.addEventListener('vsg-dialog-settings', this.dialogSettingsListener);
                 this.uiThemeListener = (e) => { this.uiTheme = e.detail; };
                 window.addEventListener('vsg-ui-theme', this.uiThemeListener);
                 this.unavailableTextListener = (e) => {
@@ -321,6 +323,7 @@ export function sceneEditor(options) {
                     this.assets = data.assets;
                     this.jobs = data.jobs;
                     this.flagDefinitions = data.game_flags || [];
+                    this.dialogSettings = data.dialog_settings || {};
                     this.uiTheme = data.ui_theme || {id: 'text', renderer: 'existing_css'};
                     this.cursorTooltips = data.cursor_tooltips || {};
                     this.unavailableText = data.unavailable_text || 'You cannot do that yet.';
@@ -372,6 +375,7 @@ export function sceneEditor(options) {
             },
             destroy() {
                 window.removeEventListener('vsg-unavailable-text', this.unavailableTextListener);
+                window.removeEventListener('vsg-dialog-settings', this.dialogSettingsListener);
                 window.removeEventListener('vsg-ui-theme', this.uiThemeListener);
                 window.removeEventListener('vsg-cursor-tooltips', this.cursorTooltipsListener);
                 window.removeEventListener('vsg-audio-settings', this.audioSettingsListener);

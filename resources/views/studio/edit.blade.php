@@ -87,6 +87,18 @@
                                 class="space-y-5"
                             >
                                 @include('studio.gui-theme-preview')
+                                <fieldset class="space-y-3">
+                                    <legend class="font-semibold">Game dialogs</legend>
+                                    <label class="field">Close button text
+                                        <input type="text" name="dialog_settings[close_label]" maxlength="80" required value="{{ $story->dialog_settings['close_label'] ?? 'Close' }}">
+                                    </label>
+                                    <input type="hidden" name="dialog_settings[hide_close_with_actions]" value="0">
+                                    <label class="flex items-center gap-2">
+                                        <input type="checkbox" name="dialog_settings[hide_close_with_actions]" value="1" @checked($story->dialog_settings['hide_close_with_actions'] ?? false)>
+                                        Hide the Close button when action buttons are available
+                                    </label>
+                                    <p class="text-sm text-stone-500">Players can still dismiss dialogs by clicking outside. Dialogs without actions keep their Close button.</p>
+                                </fieldset>
                                 <div class="gameplay-message-row flex items-end gap-3">
                                     <label class="field min-w-0 flex-1">Unavailable action message<input
                                             type="text"

@@ -274,6 +274,13 @@ export function gameRuntime() {
             this.sceneIntroText = this.seenSceneIntros[key] ? '' : this.displayed?.description || '';
             this.seenSceneIntros[key] = true;
         },
+        dialogSettings: {},
+        get dialogCloseLabel() {
+            return this.dialogSettings?.close_label?.trim() || 'Close';
+        },
+        showDialogClose(hasActions) {
+            return !this.dialogSettings?.hide_close_with_actions || !hasActions;
+        },
         gameplayMessages: {},
         gameplayMessage(key) {
             const defaults = {

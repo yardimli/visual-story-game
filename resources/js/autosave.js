@@ -201,6 +201,7 @@ export function studioAutosave(initialRevision, options = {}) {
                                 detail: { text: result.unavailable_text, timeout: result.unavailable_timeout_ms },
                             }),
                         );
+                    if (result.dialog_settings) window.dispatchEvent(new CustomEvent('vsg-dialog-settings', {detail: result.dialog_settings}));
                     if (result.ui_theme) window.dispatchEvent(new CustomEvent('vsg-ui-theme', {detail: result.ui_theme}));
                     if (result.cursor_tooltips)
                         window.dispatchEvent(

@@ -895,3 +895,15 @@ test('closing a local switch waits for another area click before reading its ori
         globalThis.window = old;
     }
 });
+
+test('dialog close settings preserve defaults and hide only alongside actions', () => {
+    const player = gameRuntime();
+    assert.equal(player.dialogCloseLabel, 'Close');
+    assert.equal(player.showDialogClose(true), true);
+    player.dialogSettings = {close_label: 'Return', hide_close_with_actions: true};
+    assert.equal(player.dialogCloseLabel, 'Return');
+    assert.equal(player.showDialogClose(true), false);
+    assert.equal(player.showDialogClose(false), true);
+    player.dialogSettings.hide_close_with_actions = false;
+    assert.equal(player.showDialogClose(true), true);
+});
