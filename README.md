@@ -147,3 +147,5 @@ php artisan media:unique-names
 ```
 
 Use `--story=123` to limit either command to a single story. The command keeps the oldest occurrence, skips occupied suffixes, and only updates name fields (including image display names). IDs, stored file paths, scene documents and media assignments are unchanged. It is safe to run again; already unique names stay unchanged.
+
+For recurring Ubuntu cron/web/queue file-access failures, see [shared runtime permissions](docs/server-permissions.md). Use `php artisan images:check-storage STORY_ID` as each runtime user to verify storage before generating images.

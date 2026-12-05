@@ -7,6 +7,7 @@ class AssetController extends Controller {
     public function store(Request $request,Story $story) {
         abort_unless($story->user_id===$request->user()->id,404);
         $request->validate(['images'=>'required|array|min:1|max:8','model'=>'nullable|string|max:200','images.*'=>'required|image|mimes:png,jpg,jpeg,webp|max:10240','role'=>'required|in:reference,character,environment,object,style,start,end,scene']);
+        try{app(\App\Services\ImageStorage::class)->prepare($story->id);}catch(\RuntimeException $e){throw \Illuminate\Validation\ValidationException::withMessages(['storage'=>$e->getMessage()]);}
         $uploaded=[];
         $model=$request->input('model') ?: ($story->llm_model ?: config('story.default_llm_model'));
         // Caption the complete batch before persisting, so a failure cannot leave partial uploads.
@@ -20,7 +21,9 @@ class AssetController extends Controller {
             if(!$path)throw new \RuntimeException('Could not save the uploaded image.');
             $paths[]=$path;
             $asset=$story->assets()->create(['caption'=>$captions[$index],'caption_model'=>$model,'name'=>$file->getClientOriginalName(),'path'=>$path,'mime'=>$file->getMimeType(),'bytes'=>$file->getSize(),'role'=>$request->role]);
-            $uploaded[]=['id'=>$asset->id,'name'=>$asset->name,'url'=>route('assets.show',$asset),'role'=>$asset->role,'caption'=>$asset->caption,'category'=>$asset->role==='character'?'characters':'scene','update_url'=>route('assets.update',$asset),'archived'=>false];
+            $library=app(\App\Services\UploadedImageLibrary::class);
+            $job=$library->register($story,$asset);
+            $uploaded[]=['library_job'=>$job?$library->present($job):null,'id'=>$asset->id,'name'=>$asset->name,'url'=>route('assets.show',$asset),'role'=>$asset->role,'caption'=>$asset->caption,'category'=>$asset->role==='character'?'characters':'scene','update_url'=>route('assets.update',$asset),'archived'=>false];
         }
         });
         }catch(\Throwable $error){Storage::disk('local')->delete($paths);throw $error;}

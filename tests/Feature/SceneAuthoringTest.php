@@ -257,17 +257,36 @@ class SceneAuthoringTest extends TestCase {
  public function test_retry_reuses_failed_snapshot_with_new_request_and_leaves_current_visual_untouched(): void {
   Queue::fake();[$u,$s,$p]=$this->setupScene();
   $this->postJson(route('images.generate',[$s,$p]),array_merge($this->payload($p),['name'=>'Original artwork']))->assertAccepted();
-  $old=ImageGeneration::first();$old->update(['status'=>'failed','error'=>'Request expired.']);
+  $old=ImageGeneration::first();$stale=new GenerateSceneImage($old->id);$oldLedger=$old->llm_request_id;$old->update(['status'=>'failed','error'=>'Request expired.','started_at'=>now(),'usage'=>['old'=>true]]);
   $doc=$p->visual_document;$doc['visuals'][0]['prompt']='A completely different current prompt';$p->update(['visual_document'=>$doc,'visual_revision'=>2]);
   $key=(string)Str::uuid();
   $response=$this->postJson(route('images.retry',[$s,$p,$old]),['request_key'=>$key])->assertAccepted();
   $new=ImageGeneration::findOrFail($response->json('id'));
-  $this->assertNotSame($old->id,$new->id);$this->assertSame($old->payload,$new->payload);$this->assertSame($old->references,$new->references);$this->assertSame('failed',$old->fresh()->status);
+  $this->assertSame($old->id,$new->id);$this->assertSame($old->payload,$new->payload);$this->assertSame($old->references,$new->references);$this->assertSame('queued',$old->fresh()->status);
+  $this->assertSame($old->name,$new->name);$this->assertNotSame($oldLedger,$new->llm_request_id);$this->assertNull($new->started_at);$this->assertNull($new->error);$this->assertNull($new->usage);$this->assertDatabaseCount('image_generations',1);
+  Http::fake();$stale->handle(app(OpenRouter::class));$stale->failed(new \RuntimeException('Old timeout'));Http::assertNothingSent();$this->assertSame('queued',$new->fresh()->status);
   $this->assertSame($doc,$p->fresh()->visual_document);$this->assertSame(240,(new GenerateSceneImage($new->id))->timeout);
   $this->postJson(route('images.retry',[$s,$p,$old]),['request_key'=>$key])->assertUnprocessable();
   $this->postJson(route('images.retry',[$s,$p,$new]),['request_key'=>(string)Str::uuid()])->assertUnprocessable();
   $this->actingAs(User::factory()->create())->postJson(route('images.retry',[$s,$p,$old]),['request_key'=>(string)Str::uuid()])->assertNotFound();
   Queue::assertPushed(GenerateSceneImage::class,2);
+ }
+ public function test_storage_preflight_failure_never_submits_a_paid_call_and_releases_reservation(): void {
+  Storage::fake('local');Queue::fake();[$u,$s,$p]=$this->setupScene();
+  $u->forceFill(['openrouter_key'=>null])->save();$this->actingAs($u);
+  $this->postJson(route('images.generate',[$s,$p]),$this->payload($p))->assertAccepted();
+  $job=ImageGeneration::first();Http::fake();
+  $this->mock(\App\Services\ImageStorage::class)->shouldReceive('prepare')->once()->andThrow(new \RuntimeException('Not writable'));
+  (new GenerateSceneImage($job->id))->handle(app(OpenRouter::class));
+  Http::assertNothingSent();$this->assertSame('failed',$job->fresh()->status);
+  $this->assertStringContainsString('storage is not writable',$job->fresh()->error);
+  $this->assertSame(0,$u->fresh()->llm_reserved);$this->assertSame(0,$u->fresh()->llm_spent);
+ }
+ public function test_storage_preflight_rejects_submission_without_queue_or_credit_reservation(): void {
+  Queue::fake();[$u,$s,$p]=$this->setupScene();
+  $this->mock(\App\Services\ImageStorage::class)->shouldReceive('prepare')->once()->andThrow(new \RuntimeException('Storage blocked'));
+  $this->postJson(route('images.generate',[$s,$p]),$this->payload($p))->assertUnprocessable()->assertJsonValidationErrors('storage');
+  Queue::assertNothingPushed();$this->assertDatabaseCount('image_generations',0);$this->assertDatabaseCount('llm_requests',0);
  }
  private function payload($p): array {return ['revision'=>$p->visual_revision,'visual_id'=>$p->visual_document['visuals'][0]['id'],'request_key'=>(string)Str::uuid(),'model'=>'openai/image','references'=>[],'settings'=>['quality'=>'high']];}
  public function test_object_actions_save_reversible_links_and_reject_scene_targets(): void {

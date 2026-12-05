@@ -18,6 +18,7 @@ class SceneController extends Controller {
    $jobs=ImageGeneration::where('story_id',$story->id)->whereIn('id',$d['status_ids'])->get(['id','status','error','asset_ids','started_at']);
    return response()->json(['jobs'=>$jobs,'missing_ids'=>array_values(array_diff($d['status_ids'],$jobs->modelKeys()))])->header('Cache-Control','private, no-store');
   }
+  app(\App\Services\UploadedImageLibrary::class)->sync($story,$page);
   $uses=[];$assetPages=[];
   $pageLabels=$story->pages()->get(['id','position','title'])->mapWithKeys(function($p){$label='Page '.$p->position;$title=trim($p->title??'');return [$p->id=>!$title||strcasecmp($title,$label)===0?$label:$label.' · '.$title];});
   foreach(ImageGeneration::where('story_id',$story->id)->where('status','completed')->get(['story_page_id','asset_ids']) as $job)foreach($job->asset_ids??[] as $id)$assetPages[$id][]=$job->story_page_id;
@@ -44,7 +45,7 @@ class SceneController extends Controller {
   }
   return response()->json(['dialog_settings'=>$story->dialog_settings??[],'characters'=>app(\App\Services\CharacterLibrary::class)->present($story),'remaining'=>$r->user()->availableCredit()/1000000,'page_id'=>$page->id,'container_plans'=>\App\Models\ContainerPlan::where('story_page_id',$page->id)->get(['id','visual_id','area_id','name','stage']),'game_flags'=>$story->game_flags??[],'unavailable_timeout_ms'=>(int)($story->unavailable_timeout_ms??1000),'unavailable_text'=>$story->fresh()->unavailable_text,'ui_theme'=>app(\App\Services\GuiThemes::class)->forStory($story),'cursor_tooltips'=>$story->cursor_tooltips??[],'image_categories'=>\App\Http\Controllers\ImageCategoryController::categories($story),'image_order'=>$story->image_order??[],'inventory_items'=>$story->inventory_document['visuals']??[],'preview_pages'=>$story->pages()->get(['id','position','title','visual_document'])->map(fn($p)=>['id'=>$p->id,'position'=>$p->position,'images_url'=>route('visuals.show',[$story,$p]),'title'=>$p->title,'visuals'=>$p->visual_document['visuals']??[]]),'document'=>$page->visual_document??['visuals'=>[]],'revision'=>$page->visual_revision,
    'assets'=>Asset::withGenerationNames($story->assets()->latest()->get(),$story->id)->map(fn($a)=>['id'=>$a->id,'name'=>$a->name,'caption'=>$a->caption,'url'=>route('assets.show',$a),'role'=>$a->role,'page_ids'=>array_values(array_unique($assetPages[$a->id]??[])),'archived'=>!!$a->archived_at,'update_url'=>route('assets.update',$a),'uses'=>$uses[$a->id]??[],'plan_references'=>$planReferences[$a->id]??[]]),
-   'jobs'=>ImageGeneration::where('story_id',$story->id)->latest('id')->get(['id','story_page_id','visual_id','name','category','kind','status','error','asset_ids','created_at','started_at','payload','references'])->map(fn($j)=>['id'=>$j->id,'page_id'=>$j->story_page_id,'visual_id'=>$j->visual_id,'name'=>$j->name,'category'=>$j->category??$imageCategories[$j->id]??($j->kind==='object'?'inventory':'scene'),'status'=>$j->status,'error'=>$j->error,'asset_ids'=>$j->asset_ids,'created_at'=>$j->created_at,'started_at'=>$j->started_at,'composition'=>$j->payload['_composition']??null,'prompt'=>$j->payload['_base_prompt']??$j->payload['prompt']??'','model'=>$j->payload['model']??'','video_prompt'=>$j->payload['_video_prompt']??'','references'=>array_column($j->references??[],'id'),'settings'=>array_intersect_key($j->payload??[],array_flip(['quality','resolution','aspect_ratio','background'])),'retry_url'=>route('images.retry',[$story,$page,$j])])]);
+   'jobs'=>ImageGeneration::where('story_id',$story->id)->latest('id')->get(['id','story_page_id','visual_id','name','category','kind','status','error','asset_ids','created_at','started_at','payload','references'])->map(fn($j)=>['id'=>$j->id,'page_id'=>$j->story_page_id,'visual_id'=>$j->visual_id,'name'=>$j->name,'category'=>$j->category??$imageCategories[$j->id]??($j->kind==='object'?'inventory':'scene'),'status'=>$j->status,'error'=>$j->error,'asset_ids'=>$j->asset_ids,'created_at'=>$j->created_at,'started_at'=>$j->started_at,'composition'=>$j->payload['_composition']??null,'uploaded'=>(bool)($j->payload['_uploaded']??false),'prompt'=>$j->payload['_base_prompt']??$j->payload['prompt']??'','model'=>$j->payload['model']??'','video_prompt'=>$j->payload['_video_prompt']??'','references'=>array_column($j->references??[],'id'),'settings'=>array_intersect_key($j->payload??[],array_flip(['quality','resolution','aspect_ratio','background'])),'retry_url'=>route('images.retry',[$story,$page,$j])])]);
  }
  public function deleteDraft(Request $r,Story $story,ImageGeneration $image) {
   abort_unless($story->user_id===$r->user()->id && $image->story_id===$story->id && $image->user_id===$r->user()->id,404);
@@ -149,10 +150,15 @@ class SceneController extends Controller {
   $refs=[];$bytes=0;
   foreach($d['references'] as $id) {$asset=$story->assets()->findOrFail($id);$bytes+=$asset->bytes;$ref=$asset->only(['id','path','mime','bytes']);$size=@getimagesize(\Illuminate\Support\Facades\Storage::disk('local')->path($asset->path));if($size){$ref['width']=$size[0];$ref['height']=$size[1];}$refs[]=$ref;}
   if($bytes>30*1024*1024) throw ValidationException::withMessages(['references'=>'Keep reference images under 30 MB combined.']);
+  try{app(\App\Services\ImageStorage::class)->prepare($story->id);}catch(\RuntimeException $e){throw ValidationException::withMessages(['storage'=>$e->getMessage()]);}
   $job=DB::transaction(function() use($r,$story,$page,$d,$refs,$pricing,$retry) {
    $p=StoryPage::whereKey($page->id)->lockForUpdate()->firstOrFail();
    if(!$retry && $p->visual_revision!==(int)$d['revision']) throw ValidationException::withMessages(['revision'=>'Scene changed. Reload before generating.']);
-   $draft=isset($d['draft_id'])?ImageGeneration::where('story_id',$story->id)->whereKey($d['draft_id'])->lockForUpdate()->firstOrFail():null;
+   if($retry){
+    $retry=ImageGeneration::whereKey($retry->id)->lockForUpdate()->firstOrFail();
+    if($retry->status!=='failed')throw ValidationException::withMessages(['image'=>'This image is already queued or running. Refresh its status.']);
+   }
+   $draft=!$retry && isset($d['draft_id'])?ImageGeneration::where('story_id',$story->id)->whereKey($d['draft_id'])->lockForUpdate()->firstOrFail():null;
    if($draft && $draft->status!=='draft')throw ValidationException::withMessages(['image'=>'This draft was already submitted. Refresh before generating again.']);
    if(ImageGeneration::where('user_id',$r->user()->id)->where('request_key',$d['request_key'])->exists()) throw ValidationException::withMessages(['request_key'=>'This generation was already submitted. Refresh job status.']);
    $visual=$retry?['id'=>$retry->visual_id,'name'=>$retry->name,'kind'=>$retry->kind,'prompt'=>$retry->payload['prompt']??'']:($draft?['id'=>$draft->visual_id,'name'=>$draft->name,'kind'=>$draft->kind,'prompt'=>$draft->payload['prompt']??'']:collect(array_merge($p->visual_document['visuals']??[],$story->inventory_document['visuals']??[]))->firstWhere('id',$d['visual_id']??null));
@@ -165,7 +171,11 @@ class SceneController extends Controller {
    $values=['category'=>$retry?->category??$draft?->category,'status'=>'queued','llm_request_id'=>$ledger->id,'user_id'=>$r->user()->id,'story_id'=>$story->id,'story_page_id'=>$page->id,'visual_id'=>$visual['id'],'name'=>$d['name']??$visual['name'],'kind'=>$visual['kind'],'request_key'=>$d['request_key'],
     'payload'=>array_merge(['model'=>$d['model'],'prompt'=>$visual['prompt'],'_base_prompt'=>$basePrompt],$d['settings'],!empty($d['name'])?['_asset_name'=>$d['name']]:[]), 'references'=>$refs,'pricing'=>$pricing];
    if($retry && isset($retry->payload['_video_prompt']))$values['payload']['_video_prompt']=$retry->payload['_video_prompt'];
-   if($draft){$values['payload']['_video_prompt']=$draft->payload['_video_prompt']??'';$draft->update($values);$job=$draft;}else $job=ImageGeneration::create($values);
+   if($retry){
+    // Keep the same library entry, title, page, prompt/settings and reference snapshot.
+    $retry->update(['status'=>'queued','llm_request_id'=>$ledger->id,'request_key'=>$d['request_key'],'pricing'=>$pricing,'started_at'=>null,'error'=>null,'usage'=>null]);
+    $job=$retry;
+   }elseif($draft){$values['payload']['_video_prompt']=$draft->payload['_video_prompt']??'';$draft->update($values);$job=$draft;}else $job=ImageGeneration::create($values);
    GenerateSceneImage::dispatch($job->id)->onConnection('database')->onQueue('images')->afterCommit();return $job;
   });
   return response()->json(['id'=>$job->id,'status'=>$job->status],202);

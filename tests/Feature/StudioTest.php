@@ -26,7 +26,8 @@ class StudioTest extends TestCase {
         $response->assertCreated()->assertJsonCount(2,'assets')->assertJsonPath('assets.0.name','note.png');
         $assets=$s->assets()->get();$this->assertCount(2,$assets);
         foreach($assets as $asset){Storage::disk('local')->assertExists($asset->path);$this->get(route('assets.show',$asset))->assertOk();}
-        $this->assertDatabaseCount('image_generations',0);
+        $this->assertDatabaseCount('image_generations',2);
+        $this->assertSame(['completed'],\App\Models\ImageGeneration::pluck('status')->unique()->all());
         $this->actingAs(User::factory()->create())->postJson(route('assets.store',$s),['images'=>[UploadedFile::fake()->image('other.png')],'role'=>'reference'])->assertNotFound();
     }
     public function test_new_stories_need_only_title_and_start_with_one_blank_page(): void {

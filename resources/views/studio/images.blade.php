@@ -208,41 +208,9 @@
                     x-ref="imageResults"
                 >
                     <p
-                        x-show="!historyJobs.length && !uploadedLibraryImages.length"
+                        x-show="!historyJobs.length"
                         class="p-2 text-sm text-stone-500"
                     >Your images and prepared prompts will appear here.</p>
-                    <template
-                        x-for="image in uploadedLibraryImages"
-                        :key="'upload-' + image.id"
-                    >
-                        <article
-                            class="min-w-0 self-start space-y-2 rounded-xl border border-stone-200 bg-white p-3 dark:border-stone-700 dark:bg-stone-900"
-                        >
-                            <label class="field">Image name<input
-                                    type="text"
-                                    maxlength="255"
-                                    :value="assetNames[image.id] ?? image.name"
-                                    @input="assetNames[image.id]=$event.target.value"
-                                    @change="renameAsset(image.id)"
-                                    :disabled="assetSaving[image.id]"
-                                ></label>
-                            <button
-                                type="button"
-                                class="w-full"
-                                @click="$dispatch('vsg-image',image)"
-                                :aria-label="'Enlarge ' + image.name"
-                            ><img
-                                    :src="$thumbnail(image.url)"
-                                    :alt="image.name"
-                                    loading="lazy"
-                                    class="max-h-60 w-full rounded-lg object-contain"
-                                ></button>
-                            <p
-                                class="text-sm"
-                                x-text="image.caption"
-                            ></p>
-                        </article>
-                    </template>
                     <template
                         x-for="job in visibleJobs"
                         :key="job.id"
@@ -321,7 +289,7 @@
                                 ></span><span
                                     class="ml-1 text-xs"
                                     :class="job.status === 'failed' ? 'text-red-600 dark:text-red-400' : 'text-stone-500'"
-                                    x-text="job.status"
+                                    x-text="job.uploaded?'uploaded':job.status"
                                 ></span><span
                                     x-show="job.status==='running' && job.started_at"
                                     class="mt-1 block text-xs tabular-nums text-stone-500 dark:text-stone-400"
@@ -407,7 +375,7 @@
                                                 >Image name</label><span
                                                     class="min-w-0 truncate font-normal text-stone-500"
                                                     :title="job.model"
-                                                    x-text="job.composition?'Scene image':job.model"
+                                                    x-text="job.uploaded?'Uploaded image':job.composition?'Scene image':job.model"
                                                 ></span></span>
                                             <div class="flex min-w-0 items-end gap-2"><input
                                                     class="min-w-0 flex-1"
@@ -477,13 +445,13 @@
                                     type="button"
                                     :class="job.status === 'draft' ? 'btn-primary' : 'text-xs underline'"
                                     @click="$busy($el, async () => (openImageForm(job)))"
-                                    x-text="job.composition?'View combined image':job.status==='draft'?'Generate':'Open image form'"
+                                    x-text="job.composition?'View combined image':job.status==='draft'?'Generate':job.uploaded?'Recreate with AI':'Open image form'"
                                 ></button>
                                 <div>
                                     <div class="flex flex-wrap items-center justify-between gap-2">
                                         <div class="flex items-center gap-2"><span
                                                 class="text-xs font-semibold"
-                                                x-text="job.composition?'Combined images':'Prompt used'"
+                                                x-text="job.composition?'Combined images':job.uploaded?'Description / prompt':'Prompt used'"
                                             ></span>
                                             <button
                                                 type="button"

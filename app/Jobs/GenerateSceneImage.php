@@ -11,13 +11,14 @@ use Illuminate\Support\Str;
 class GenerateSceneImage implements ShouldQueue {
  use Dispatchable,InteractsWithQueue,Queueable,SerializesModels;
  public $tries=1; public $timeout=240; public $failOnTimeout=true;
- public function __construct(public int $generationId) {}
+ public ?string $requestKey = null;
+ public function __construct(public int $generationId) {$this->requestKey=ImageGeneration::whereKey($generationId)->value('request_key');}
  public function handle(OpenRouter $router): void {
   $pending=ImageGeneration::find($this->generationId);
-  if(!$pending)return;
+  if(!$pending || ($this->requestKey && $pending->request_key!==$this->requestKey))return;
   app(LlmBudget::class)->expireOverdue($pending->user_id);
   // Fencing prevents a re-delivered queue message from submitting a paid call twice.
-  if(!ImageGeneration::whereKey($this->generationId)->where('status','queued')->update(['status'=>'running','started_at'=>now()])) return;
+  if(!ImageGeneration::whereKey($this->generationId)->where('request_key',$pending->request_key)->where('status','queued')->update(['status'=>'running','started_at'=>now()])) return;
   $job=ImageGeneration::findOrFail($this->generationId);$paths=[];$submitted=false;$failure='Image generation failed before contacting OpenRouter.';$httpStatus=null;
   $ledger=$job->llm_request_id?LlmRequest::findOrFail($job->llm_request_id):null;$budget=app(LlmBudget::class);
   try {
@@ -25,6 +26,9 @@ class GenerateSceneImage implements ShouldQueue {
    // Funding is fixed when queued; never move a personal job onto the platform key.
    $key=$ledger?->funding==='platform'?config('story.openrouter_key'):$user->openrouter_key;
    if(!$key || !StoryPage::whereKey($job->story_page_id)->exists()) throw new \RuntimeException('Key missing or page removed.');
+   $failure='Image storage is not writable. No image generation was submitted. Ask the server administrator to run images:check-storage '.$job->story_id.' as the queue worker user.';
+   $directory=app(\App\Services\ImageStorage::class)->prepare($job->story_id);
+   $failure='An image reference could not be read. No image generation was submitted.';
    $payload=$job->payload;$assetName=$payload['_asset_name']??null;unset($payload['_asset_name'],$payload['_video_prompt'],$payload['_base_prompt']);
    foreach($job->references as $ref) {
     $bytes=Storage::disk('local')->get($ref['path']);
@@ -55,7 +59,7 @@ class GenerateSceneImage implements ShouldQueue {
     $extensions=['image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp'];
     if(!$info || !isset($extensions[$info['mime']])) throw new \RuntimeException('Unsupported or invalid image.');
     $dimensions[]=['width'=>$info[0],'height'=>$info[1]];
-    $path='stories/'.$job->story_id.'/generated/'.Str::uuid().'.'.$extensions[$info['mime']];
+    $path=$directory.'/'.Str::uuid().'.'.$extensions[$info['mime']];
     $failure='The image was rendered but could not be saved locally. Billing needs reconciliation; no automatic retry was made.';
     if(!Storage::disk('local')->put($path,$bytes)) throw new \RuntimeException('Storage failed.');
     $paths[]=$path;$records[]=['custom_name'=>$assetName?($index===0?$assetName:$assetName.' '.($index+1)):null,'story_id'=>$job->story_id,'name'=>$job->name.' · render '.$job->id.'-'.($index+1),'path'=>$path,'mime'=>$info['mime'],'bytes'=>strlen($bytes),'role'=>$job->category==='characters'?'character':($job->kind==='object'?'object':'scene')];
@@ -67,6 +71,8 @@ class GenerateSceneImage implements ShouldQueue {
     $budget->settle($ledger,$cost,'completed');
    }
    DB::transaction(function() use($job,$records,$response,$ledger) {
+    $current=ImageGeneration::whereKey($job->id)->lockForUpdate()->firstOrFail();
+    if($current->request_key!==$job->request_key || $current->status!=='running')throw new \RuntimeException('Image attempt superseded.');
     if($ledger && LlmRequest::whereKey($ledger->id)->lockForUpdate()->first()->status==='failed')throw new \RuntimeException('Request expired.');
     $ids=[];foreach($records as $record) $ids[]=Asset::create($record)->id;
     $job->update(['status'=>'completed','asset_ids'=>$ids,'usage'=>$response->json('usage'),'error'=>null]);
@@ -76,14 +82,15 @@ class GenerateSceneImage implements ShouldQueue {
    // errors and local output failures remain uncertain rather than guessing cost.
    $rejected=in_array($httpStatus,[400,401,402,403,404,413,422,429],true);
    if($ledger)$budget->settle($ledger,(!$submitted||$rejected)?0:null,(!$submitted||$rejected)?'failed':'uncertain');
-   \Illuminate\Support\Facades\Log::warning('Image generation failed',['generation_id'=>$job->id,'http_status'=>$httpStatus,'exception_type'=>get_class($e)]);
+   \Illuminate\Support\Facades\Log::warning('Image generation failed',['generation_id'=>$job->id,'http_status'=>$httpStatus,'exception_type'=>get_class($e),'storage_path'=>Storage::disk('local')->path('stories/'.$job->story_id.'/generated')]);
    foreach($paths as $path) Storage::disk('local')->delete($path);
-   if(!$ledger || $ledger->fresh()->status!=='failed' || $job->fresh()->status!=='failed')$job->update(['status'=>'failed','error'=>$failure]);
+   ImageGeneration::whereKey($job->id)->where('request_key',$job->request_key)->whereIn('status',['queued','running'])->update(['status'=>'failed','error'=>$failure]);
   }
  }
  public function failed(?\Throwable $e): void {
   $job=ImageGeneration::find($this->generationId);
+  if(!$job || !in_array($job->status,['queued','running'],true) || ($this->requestKey && $job->request_key!==$this->requestKey))return;
   if($job?->llm_request_id && ($ledger=LlmRequest::find($job->llm_request_id))) app(LlmBudget::class)->settle($ledger,$job->status==='queued'?0:null,'failed');
-  ImageGeneration::whereKey($this->generationId)->whereIn('status',['queued','running'])->update(['status'=>'failed','error'=>'Worker stopped or timed out. Check provider activity before submitting again.']);
+  ImageGeneration::whereKey($this->generationId)->where('request_key',$job->request_key)->whereIn('status',['queued','running'])->update(['status'=>'failed','error'=>'Worker stopped or timed out. Check provider activity before submitting again.']);
  }
 }

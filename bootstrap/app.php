@@ -1,5 +1,9 @@
 <?php
 
+// Web requests, cron, and workers must not strip shared-group write permissions.
+// Setgid/default ACLs on runtime directories supply the deployment's shared group.
+if (PHP_OS_FAMILY !== 'Windows') umask(0007);
+
 /*
 |--------------------------------------------------------------------------
 | Create The Application

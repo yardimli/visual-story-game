@@ -267,6 +267,11 @@ export function sceneEditor(options) {
                 window.vsgSceneEditor = this;
                 this.uploadedAssetsListener = (event) => {
                     const incoming = event.detail || [];
+                    const uploadedJobs = incoming.map((a) => a.library_job).filter(Boolean);
+                    this.jobs = [
+                        ...uploadedJobs,
+                        ...this.jobs.filter((job) => !uploadedJobs.some((j) => j.id === job.id)),
+                    ];
                     this.assets = [...incoming, ...this.assets.filter((a) => !incoming.some((b) => a.id === b.id))];
                 };
                 window.addEventListener('vsg-assets-uploaded', this.uploadedAssetsListener);
@@ -568,17 +573,6 @@ export function sceneEditor(options) {
             },
             async uploadReferences(input) {
                 return this.uploadLibraryImages(input, 'reference');
-            },
-            get uploadedLibraryImages() {
-                const generated = new Set(this.jobs.flatMap((job) => job.asset_ids || []));
-                return this.assets.filter(
-                    (a) =>
-                        a.caption &&
-                        !generated.has(a.id) &&
-                        (this.showArchived || !a.archived) &&
-                        (!this.imageCategoryFilter ||
-                            this.imageCategoryFilter === (a.role === 'character' ? 'characters' : 'scene')),
-                );
             },
             paletteBusy: false,
 
@@ -883,7 +877,9 @@ export function sceneEditor(options) {
                 this.model = job.model || this.model;
                 this.endpoints = this.models.find((m) => m.id === this.model)?.imageEndpoints || [];
                 this.settings = { ...(job.settings || {}) };
-                this.references = (job.references || []).map(String);
+                this.references = [
+                    ...new Set([...(job.references || []), ...(job.uploaded ? job.asset_ids || [] : [])].map(String)),
+                ];
                 this.requestKey = crypto.randomUUID();
                 const url = new URL(window.location.href);
                 url.searchParams.set('image', job.id);
@@ -1670,24 +1666,13 @@ export function sceneEditor(options) {
                 this.retryingJob = job.id;
                 this.error = '';
                 job.retryKey ??= crypto.randomUUID();
-                const pendingId = 'retry:' + job.retryKey;
-                const pending = {
-                    id: pendingId,
-                    name: job.name,
-                    prompt: job.prompt,
-                    model: job.model,
-                    status: 'submitting',
-                    asset_ids: [],
-                };
-                this.jobs = [pending, ...this.jobs];
-                this.$nextTick(() => {
-                    if (this.$refs.imageResults) this.$refs.imageResults.scrollTop = 0;
-                });
+                const previousError = job.error;
+                job.status = 'submitting';
+                job.error = null;
                 try {
                     const result = await this.request(job.retry_url, 'POST', { request_key: job.retryKey });
-                    this.jobs = this.jobs.map((item) =>
-                        item.id === pendingId ? { ...pending, id: result.id, status: result.status } : item,
-                    );
+                    job.status = result.status;
+                    job.started_at = null;
                     delete job.retryKey;
                     this.status = 'Image queued again with a four-minute limit.';
                     try {
@@ -1697,7 +1682,8 @@ export function sceneEditor(options) {
                         this.credit(data);
                     } catch (_) {}
                 } catch (e) {
-                    this.jobs = this.jobs.filter((item) => item.id !== pendingId);
+                    job.status = 'failed';
+                    job.error = previousError;
                     this.error = e.message;
                 } finally {
                     this.generating = false;
