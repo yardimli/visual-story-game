@@ -97,6 +97,7 @@
                                     class="btn-secondary audio-preview-button"
                                     :disabled="!sound?.url"
                                     :aria-label="playing ? 'Stop audio preview' : 'Play selected audio'"
+                                    :title="previewTitle"
                                     @click="$busy($el, async () => (toggle()))"
                                 ><span x-text="playing?'\u25A0':'\u25B6'"></span></button>
                             </div>

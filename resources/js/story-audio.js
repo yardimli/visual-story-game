@@ -1,3 +1,4 @@
+import { audioTooltip } from './game-audio.js';
 import { generationStatuses } from './generation-poll.js';
 import { notify } from './toasts.js';
 export const audioActions = {
@@ -9,6 +10,7 @@ export const audioActions = {
 export { GameAudio, speechText } from './game-audio.js';
 export function storyAudio(url) {
     return {
+        audioTooltip,
         editingJob: null,
         voiceModels: [],
         batchBusy: false,

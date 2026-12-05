@@ -1,3 +1,4 @@
+import { audioTooltip } from '../resources/js/game-audio.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameAudio, storyAudio } from '../resources/js/story-audio.js';
@@ -204,4 +205,11 @@ test('audio uploads send multipart data without forcing a JSON content type', as
         globalThis.fetch = oldFetch;
         globalThis.document = oldDocument;
     }
+});
+
+test('audio tooltips describe the recording model and voice with safe fallbacks', () => {
+    assert.equal(audioTooltip({generation_model: 'openai/tts-1', generation_voice: 'alloy'}), 'Listen\nAudio model: openai/tts-1\nVoice: alloy');
+    assert.equal(audioTooltip({generation_model: 'minimax/music-3'}, 'Stop'), 'Stop\nAudio model: minimax/music-3');
+    assert.equal(audioTooltip({provider: 'upload'}), 'Listen');
+    assert.equal(audioTooltip(null), 'Listen');
 });

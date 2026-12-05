@@ -48,7 +48,7 @@
                     class="btn-secondary audio-preview-button"
                     :disabled="!sound?.url"
                     :aria-label="playing ? 'Stop audio preview' : 'Play selected audio'"
-                    :title="playing ? 'Stop' : 'Listen'"
+                    :title="previewTitle"
                     :aria-pressed="playing"
                     @click="$busy($el, async () => (toggle()))"
                 ><span
@@ -118,7 +118,7 @@
                                 class="btn-secondary audio-preview-button"
                                 :disabled="!sound?.url"
                                 :aria-label="playing ? 'Stop audio preview' : 'Play selected audio'"
-                                :title="playing ? 'Stop' : 'Listen'"
+                                :title="previewTitle"
                                 :aria-pressed="playing"
                                 @click="$busy($el, async () => (toggle()))"
                             ><span

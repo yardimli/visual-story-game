@@ -87,6 +87,7 @@
                                 controls
                                 preload="none"
                                 :src="sounds.find(s => s.id === job.sound_id)?.url"
+                                :title="audioTooltip(sounds.find(s => s.id === job.sound_id))"
                                 class="mt-2 w-full"
                             ></audio>
                         </div>
@@ -98,6 +99,7 @@
                         @click="listen(source)"
                         :disabled="!speechFor(source)"
                         :aria-pressed="isListening(source)"
+                        :title="audioTooltip(speechFor(source), isListening(source) ? 'Stop' : 'Listen')"
                         x-text="isListening(source)?'Stop':'Listen'"
                     ></button><button
                         type="button"

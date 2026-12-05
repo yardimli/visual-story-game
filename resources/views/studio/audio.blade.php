@@ -420,6 +420,7 @@
                         controls
                         preload="none"
                         :src="s.url"
+                        :title="audioTooltip(s)"
                         class="w-full"
                     ></audio>
                     <p

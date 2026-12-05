@@ -1,3 +1,9 @@
+export function audioTooltip(sound, action = 'Listen') {
+    if (!sound?.generation_model) return action;
+    return `${action}\nAudio model: ${sound.generation_model}` +
+        (sound.generation_voice ? `\nVoice: ${sound.generation_voice}` : '');
+}
+
 export const speechText = (text) =>
     String(text || '')
         .replace(/<[^>]*>/g, ' ')

@@ -11,6 +11,13 @@ class ExpandedAudioTest extends TestCase {
  use RefreshDatabase;
  private function story():Story {$u=User::factory()->create();$this->actingAs($u);return Story::create(['user_id'=>$u->id,'title'=>'Audio','premise'=>'Test']);}
  private function catalog(string $id='heygen/heygen-voice-1-turbo'):void {Cache::forget('speech.catalog.v1');Http::fake(['openrouter.ai/api/v1/models*'=>Http::response(['data'=>[['id'=>$id,'name'=>'Voice','supported_voices'=>['nadine'],'pricing'=>['prompt'=>'0.000004','completion'=>'0.000009']]]])]);}
+ public function test_audio_library_exposes_original_generation_model_and_voice():void {
+  $s=$this->story();
+  $sound=StorySound::create(['story_id'=>$s->id,'name'=>'Voice','provider'=>'openrouter','path'=>'x','mime'=>'audio/mpeg']);
+  AudioGeneration::create(['story_id'=>$s->id,'sound_id'=>$sound->id,'request_key'=>(string)Str::uuid(),'name'=>'Voice','prompt'=>'Hello','seconds'=>0,'status'=>'completed','model'=>'openai/tts-1','settings'=>['voice'=>'alloy']]);
+  $s->update(['audio_settings'=>['voices'=>['scene'=>['model'=>'different','voice'=>'different']]]]);
+  $this->getJson(route('audio.index',$s))->assertOk()->assertJsonPath('sounds.0.generation_model','openai/tts-1')->assertJsonPath('sounds.0.generation_voice','alloy')->assertJsonMissingPath('sounds.0.generation');
+ }
  public function test_music_defaults_save_and_reject_foreign_sounds():void {
   $s=$this->story();$sound=StorySound::create(['story_id'=>$s->id,'name'=>'Music','provider'=>'fal','path'=>'x','mime'=>'audio/wav']);
   $data=['music_id'=>$sound->id,'music_loop'=>true,'defaults'=>['pickup'=>['click'=>$sound->id,'action'=>null]]];

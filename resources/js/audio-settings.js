@@ -1,3 +1,4 @@
+import { audioTooltip } from './game-audio.js';
 import { notify } from './toasts';
 
 import { audioActions, GameAudio, speechText } from './story-audio';
@@ -108,6 +109,7 @@ export function audioSettings(url) {
 
 export function storySpeech(url) {
     return {
+        audioTooltip,
         models: [],
         sounds: [],
         jobs: [],
@@ -276,7 +278,7 @@ export function storySpeech(url) {
             const playing = this.isListening(text);
             button.disabled = !this.speechFor(text);
             button.textContent = playing ? '\u25A0' : '\u25B6';
-            button.title = playing ? 'Stop' : 'Listen';
+            button.title = audioTooltip(this.speechFor(text), playing ? 'Stop' : 'Listen');
             button.setAttribute('aria-label', playing ? 'Stop speech preview' : 'Listen');
             button.setAttribute('aria-pressed', String(playing));
         },
@@ -339,6 +341,9 @@ export function audioPreview(initialCategory = 'effects') {
     let audio = null;
     return {
         sound: null,
+        get previewTitle() {
+            return audioTooltip(this.sound, this.playing ? 'Stop' : 'Listen');
+        },
         playing: false,
         category: initialCategory,
         categories: window.vsgAudioCategories || {
