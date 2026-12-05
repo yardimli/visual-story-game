@@ -115,7 +115,7 @@ export function gameRuntime() {
                 return;
             }
             this.activate({ ...h, _executeAction: true, show_hover_text: true });
-            if (h.action === 'state_v2' && !h.auto_state?.enabled && !this.sceneTransition && this.flags[h.state_flag])
+            if (h.action === 'state_v2' && h.state_description_immediate === true && !h.auto_state?.enabled && !this.sceneTransition && this.flags[h.state_flag])
                 this.presentArea(h);
         },
         sceneLoadProgress: { percent: 0, completed: 0, total: 0 },
@@ -1521,7 +1521,7 @@ export function gameRuntime() {
                 this.syncAutomaticStates();
                 this.soundPlayer?.action(h, null, this.audioSounds);
                 this.soundPlayer?.channel?.('voice', null);
-                if (changed && !h._executeAction && !this.descriptionRead(h)) this.showAreaDescription(h);
+                if (changed && h.state_description_immediate === true && !h._executeAction && !this.descriptionRead(h)) this.showAreaDescription(h);
                 return;
             }
             if (h.action === 'page') {

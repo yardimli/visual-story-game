@@ -228,7 +228,7 @@ test('player entrypoint has no imports from builder or generation modules', () =
     assert.ok([...visited].some((file) => file.endsWith('game-runtime.js')));
 });
 
-test('local switch advances completed text and reads each state only once', () => {
+test('local switch with immediate description advances text and reads each state only once', () => {
     const old = globalThis.window;
     globalThis.window = {};
     const p = gamePlayer(data());
@@ -240,6 +240,7 @@ test('local switch advances completed text and reads each state only once', () =
         state_flag: 'open',
         state_asset_id: 2,
         state_description: 'The box is open.',
+        state_description_immediate: true,
     });
     assert.equal(p.areaCursor(h), 'help');
     p.activate(h);
@@ -889,7 +890,11 @@ test('closing a local switch waits for another area click before reading its ori
         p.narration.revealed = true;
         p.executeAreaAction(h);
         assert.equal(p.flags.open, true);
+        assert.equal(p.narration, null);
+        p.tapArea(h);
+        assert.equal(p.flags.open, true);
         assert.equal(p.narration.text, 'The box is open.');
+        assert.equal(p.narration.actionAreaId, h.id);
     } finally {
         p.destroy();
         globalThis.window = old;
@@ -906,4 +911,22 @@ test('dialog close settings preserve defaults and hide only alongside actions', 
     assert.equal(player.showDialogClose(false), true);
     player.dialogSettings.hide_close_with_actions = false;
     assert.equal(player.showDialogClose(true), true);
+});
+
+test('switch opt-in presents changed text and alternate action immediately', () => {
+    const old = globalThis.window;
+    globalThis.window = {};
+    const p = gamePlayer(data());
+    try {
+        p.init(); p.begin();
+        const h = p.displayed.hotspots[1];
+        Object.assign(h, {action:'state_v2', state_flag:'open', state_asset_id:2,
+            state_description:'Now sitting up.', state_description_immediate:true,
+            action_preset:'custom_dual', action_label:'Sit up', changed_action_label:'Lie down'});
+        p.executeAreaAction(h);
+        assert.equal(p.flags.open, true);
+        assert.equal(p.narration.text, 'Now sitting up.');
+        assert.equal(p.narration.actionAreaId, h.id);
+        assert.equal(p.buttonLabel(h), 'Lie down');
+    } finally { p.destroy(); globalThis.window = old; }
 });

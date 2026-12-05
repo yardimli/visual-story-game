@@ -9,6 +9,17 @@ use Illuminate\Support\Str;
 use Tests\TestCase;
 class SceneAuthoringTest extends TestCase {
  use RefreshDatabase;
+ public function test_immediate_switch_description_setting_round_trips():void {
+  [$u,$s,$p,$doc]=$this->setupScene();
+  $doc['visuals'][0]['hotspots'][0]['action']='state_v2';
+  foreach([true,false] as $enabled){
+   $doc['visuals'][0]['hotspots'][0]['state_description_immediate']=$enabled;
+   $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertOk();
+   $this->getJson(route('visuals.show',[$s,$p]))->assertOk()->assertJsonPath('document.visuals.0.hotspots.0.state_description_immediate',$enabled);
+  }
+  $doc['visuals'][0]['hotspots'][0]['state_description_immediate']='invalid';
+  $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertUnprocessable();
+ }
  public function test_scene_order_survives_save_and_reload():void {
   [$u,$s,$p,$doc]=$this->setupScene();
   $first=$doc['visuals'][0];$first['hotspots']=[];$first['sound_id']='silent';

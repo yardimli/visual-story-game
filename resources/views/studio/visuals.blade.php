@@ -831,6 +831,12 @@
                                                 placeholder="What does the player see or discover?"
                                             ></textarea>
                                         </div>
+                                        <label class="area-checkbox" x-show="hotspot.action==='state_v2' && !hotspot.auto_state?.enabled">
+                                            <input type="checkbox" :checked="hotspot.state_description_immediate === true"
+                                                @change="hotspot.state_description_immediate=$event.target.checked;changed()">
+                                            <span>Show changed-state text and action immediately after switching</span>
+                                        </label>
+                                        <p class="text-xs text-stone-500" x-show="hotspot.action==='state_v2' && !hotspot.auto_state?.enabled">Off by default: click the area again to see its changed-state description and action.</p>
                                         <label
                                             class="field"
                                             x-show="hotspot.action==='state_v2' || dualAction(hotspot) || (hotspot.action==='pickup_v2' && hotspot.initial_empty)"
