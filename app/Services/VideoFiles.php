@@ -20,7 +20,7 @@ class VideoFiles
             if ($job->status === 'completed') {
                 return;
             }
-            abort_if($job->status === 'failed', 409, 'This job has failed.');
+            abort_if(in_array($job->status, ['failed', 'cancelling', 'cancelled']), 409, 'This job has failed.');
             $path = 'videos/'.$job->id.'/result.mp4';
             $stream = fopen($source, 'rb');
             try {

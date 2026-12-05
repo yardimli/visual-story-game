@@ -72,6 +72,14 @@ class VideoRelayController extends Controller
         return response()->json($video->presentation());
     }
 
+    public function cancel(Request $request, VideoGeneration $video, \App\Services\VideoCancellation $cancellation)
+    {
+        $this->owner($request, $video);
+        // Completion may win the race; let the origin synchronize that result.
+        if (in_array($video->status, ['completed', 'failed'])) return response()->json($video->presentation());
+        return response()->json($cancellation->cancel($video)->presentation());
+    }
+
     public function file(Request $request, VideoGeneration $video)
     {
         $this->owner($request, $video);

@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-from video_worker import ROOT, Worker, WorkflowError, build_workflow, find_prompt, output_video
+from video_worker import ROOT, Worker, WorkflowError, JobCancelled, build_workflow, find_prompt, output_video
 
 
 class WorkflowTests(unittest.TestCase):
@@ -12,6 +12,47 @@ class WorkflowTests(unittest.TestCase):
         self.info = {node["class_type"]: {} for node in graph.values()}
         self.job = {"id": "test-job", "prompt": "Open the door", "seed": 123,
                     "parameters": {"aspect_ratio": "16:9", "seconds": 15, "megapixels": 0.8}}
+
+    def test_cancel_removes_only_target_and_interrupts_only_when_running(self):
+        worker = Worker.__new__(Worker)
+        worker.comfy = "http://comfy"
+        worker.state = {"job": {"id": "job"}, "prompt_id": "target"}
+        worker.heartbeat = Mock()
+        for running in (False, True):
+            worker.comfy_get = Mock(side_effect=[
+                {"queue_running": [[0, "target" if running else "other"]]},
+                {"queue_running": [[0, "other"]], "queue_pending": []},
+            ])
+            with patch("video_worker.requests.post") as post:
+                worker.cancel_job()
+                self.assertEqual(post.call_args_list[0].kwargs["json"], {"delete": ["target"]})
+                self.assertEqual(post.call_count, 2 if running else 1)
+                if running:
+                    self.assertEqual(post.call_args_list[1].kwargs["json"], {"prompt_id": "target"})
+            worker.heartbeat.assert_called_with("cancelled")
+
+    def test_cancellation_before_submission_never_posts_workflow(self):
+        worker = Worker.__new__(Worker)
+        worker.state = {"job": {"id": "job"}, "status": "claimed"}
+        worker.api = Mock()
+        worker.api.return_value.json.side_effect = [{"status": "cancelling"}, {"status": "cancelled"}]
+        worker.save = Mock()
+        worker.submit = Mock()
+        with self.assertRaises(JobCancelled):
+            worker.run_job()
+        worker.submit.assert_not_called()
+        self.assertEqual(worker.api.call_args.kwargs["json"]["status"], "cancelled")
+
+    def test_cancel_waits_until_prompt_leaves_queue(self):
+        worker = Worker.__new__(Worker)
+        worker.comfy = "http://comfy"
+        worker.state = {"job": {"id": "job"}, "prompt_id": "target"}
+        worker.heartbeat = Mock()
+        worker.comfy_get = Mock(return_value={"queue_running": [[0, "target"]]})
+        from requests import RequestException
+        with patch("video_worker.requests.post"), self.assertRaises(RequestException):
+            worker.cancel_job()
+        worker.heartbeat.assert_not_called()
 
     def test_first_only_preserves_sampler_and_duration_formula(self):
         graph = build_workflow(self.engine, self.job, "first.png", None, self.info)
@@ -39,7 +80,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(graph["126"]["inputs"]["conditioning"], ["vsg_last_guide", 0])
         self.assertEqual(graph["125"]["inputs"]["latent_image"], ["136", 1])
         self.assertEqual(graph["143"]["inputs"]["value"], 20)
-        self.assertFalse(graph["146"]["inputs"]["value"])
+        self.assertTrue(graph["146"]["inputs"]["value"])
         self.assertNotIn("137", graph)
         self.assertNotIn("139", graph)
         with self.assertRaisesRegex(WorkflowError, "Too many reference"):

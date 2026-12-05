@@ -47,7 +47,7 @@ class VideoGenerationTest extends TestCase
         $fields=array_replace($this->fields,['engine'=>'minimax_h3_reference']);
         $fields['parameters']['steps']=27;
         $job=app(VideoDrafts::class)->save($this->story,$fields);
-        $this->assertFalse($job->parameters['lightning']);
+        $this->assertTrue($job->parameters['lightning']);
         $this->assertArrayNotHasKey('steps',$job->parameters);
         $job->parameters=array_replace($job->parameters,['lightning'=>true,'steps'=>99]);
         $job->engine_version=1;
@@ -250,6 +250,67 @@ class VideoGenerationTest extends TestCase
             }
         }
         $this->get(route('videos.frame', [$this->story, $video, 'first']))->assertNotFound();
+    }
+
+    public function test_queued_cancellation_is_terminal_and_owned(): void
+    {
+        $job = $this->queued();
+        $url = '/stories/'.$this->story->id.'/videos/'.$job->id.'/cancel';
+        $this->postJson($url)->assertOk()->assertJsonPath('status', 'cancelled');
+        $this->postJson($url)->assertOk()->assertJsonPath('status', 'cancelled');
+        $this->actingAs(User::factory()->create())->postJson($url)->assertNotFound();
+    }
+
+    public function test_running_cancellation_waits_for_worker_and_rejects_late_completion(): void
+    {
+        $job = $this->queued();
+        $this->token('worker', 'cancel-worker');
+        $headers = ['Authorization' => 'Bearer cancel-worker'];
+        $claim = $this->postJson('/api/video/worker/claim', ['worker_id' => 'gpu', 'engines' => ['fastvideo_h3' => 1]], $headers)->assertOk()->json();
+        $headers['X-Video-Claim'] = $claim['claim_key'];
+        $base = '/api/video/worker/'.$job->id;
+        $this->postJson($base.'/heartbeat', ['status' => 'running', 'prompt_id' => 'comfy-job'], $headers)->assertOk();
+        $this->postJson('/stories/'.$this->story->id.'/videos/'.$job->id.'/cancel')->assertOk()->assertJsonPath('status', 'cancelling');
+        $this->postJson($base.'/heartbeat', ['status' => 'failed'], $headers)->assertOk()->assertJsonPath('status', 'cancelling');
+        $this->postJson($base.'/complete', [], $headers)->assertConflict();
+        $this->postJson('/api/video/worker/claim', ['worker_id' => 'gpu', 'engines' => ['fastvideo_h3' => 1]], $headers)->assertOk()->assertJsonPath('id', $job->id);
+        $this->postJson($base.'/heartbeat', ['status' => 'cancelled'], $headers)->assertOk()->assertJsonPath('status', 'cancelled');
+        $this->postJson($base.'/heartbeat', ['status' => 'running'], $headers)->assertOk()->assertJsonPath('status', 'cancelled');
+        $this->postJson($base.'/complete', [], $headers)->assertConflict();
+        $this->assertNull($job->fresh()->llm_request_id);
+    }
+
+    public function test_relay_forwards_cancellation_and_keeps_it_pending_until_acknowledged(): void
+    {
+        config(['video.mode' => 'relay', 'video.hub_url' => 'https://hub.test', 'video.relay_token' => 'secret']);
+        $job = $this->queued();
+        $remote = (string) Str::uuid();
+        $job->update(['remote_id' => $remote, 'status' => 'cancelling']);
+        Http::fake([
+            'https://hub.test/api/video/relay/'.$remote.'/cancel' => Http::sequence()->push(['status' => 'cancelling'])->push(['status' => 'cancelled']),
+            'https://hub.test/api/video/relay/'.$remote => Http::sequence()->push(['status' => 'running', 'progress' => 20])->push(['status' => 'cancelled', 'progress' => 20]),
+        ]);
+        app(VideoRelay::class)->sync($job);
+        $this->assertSame('cancelling', $job->fresh()->status);
+        Http::assertSent(fn ($request) => $request->method() === 'POST' && str_ends_with($request->url(), '/cancel'));
+        app(VideoRelay::class)->sync($job);
+        $this->assertSame('cancelled', $job->fresh()->status);
+    }
+
+    public function test_new_defaults_preserve_explicit_settings(): void
+    {
+        foreach (['fastvideo_h3', 'minimax_h3_reference'] as $engine) {
+            $fields = array_replace($this->fields, ['engine' => $engine, 'parameters' => []]);
+            $job = app(VideoDrafts::class)->save($this->story, $fields);
+            $this->assertSame('16:9', $job->parameters['aspect_ratio']);
+            $this->assertEquals(0.6, $job->parameters['megapixels']);
+            $fields['parameters'] = ['aspect_ratio' => '1:1', 'megapixels' => 0.4];
+            if ($engine === 'minimax_h3_reference') $fields['parameters']['lightning'] = false;
+            $saved = app(VideoDrafts::class)->save($this->story, $fields);
+            $this->assertSame('1:1', $saved->parameters['aspect_ratio']);
+            $this->assertEquals(0.4, $saved->parameters['megapixels']);
+            if ($engine === 'minimax_h3_reference') $this->assertFalse($saved->parameters['lightning']);
+        }
     }
 
     private function token(string $role, string $plain): int

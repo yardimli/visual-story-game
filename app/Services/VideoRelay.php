@@ -16,7 +16,7 @@ class VideoRelay
         }
         Cache::store('file')->lock('video-sync-'.$video->id, 600)->get(function () use ($video) {
             $job = $video->fresh();
-            if (in_array($job->status, ['draft', 'completed', 'failed'])) {
+            if (in_array($job->status, ['draft', 'completed', 'failed', 'cancelled'])) {
                 return;
             }
             try {
@@ -51,12 +51,19 @@ class VideoRelay
                     }
                 }
                 $client = Http::withToken(config('video.relay_token'))->acceptJson()->connectTimeout(15)->timeout(60)->withoutRedirecting();
+                if ($job->fresh()->status === 'cancelling') {
+                    $cancelled = $client->post($url.'/'.$job->remote_id.'/cancel')->throw()->json();
+                    if ($cancelled['status'] === 'completed') {
+                        VideoGeneration::whereKey($job->id)->where('status', 'cancelling')->update(['status' => 'downloading']);
+                    }
+                }
                 $remote = $client->get($url.'/'.$job->remote_id)->throw()->json();
-                validator($remote, ['status' => 'required|in:queued,claimed,submitting,running,uploading,completed,failed', 'progress' => 'required|integer|min:0|max:100'])->validate();
+                validator($remote, ['status' => 'required|in:queued,claimed,submitting,running,uploading,completed,failed,cancelling,cancelled', 'progress' => 'required|integer|min:0|max:100'])->validate();
                 $fields = array_intersect_key($remote, array_flip(['status', 'progress', 'started_at', 'heartbeat_at', 'error', 'completed_at']));
                 if ($remote['status'] === 'completed') {
                     // Keep the local job pending until the verified MP4 is stored locally.
-                    $job->update(['status' => 'downloading', 'sync_error' => null]);
+                    if ($job->fresh()->status === 'cancelling') return;
+                    VideoGeneration::whereKey($job->id)->where('status', '!=', 'cancelling')->update(['status' => 'downloading', 'sync_error' => null]);
                     $temp = tempnam(sys_get_temp_dir(), 'video-');
                     try {
                         $client->withOptions(['sink' => $temp, 'progress' => function ($total, $downloaded) {
@@ -70,7 +77,9 @@ class VideoRelay
                         @unlink($temp);
                     }
                 } else {
-                    $job->update($fields + ['sync_error' => null]);
+                    $query = VideoGeneration::whereKey($job->id);
+                    if (!in_array($remote['status'], ['cancelled', 'failed'])) $query->where('status', '!=', 'cancelling');
+                    $query->update($fields + ['sync_error' => null]);
                 }
             } catch (\Throwable $exception) {
                 // A rejected import never started rendering. Stop polling and let
@@ -81,7 +90,9 @@ class VideoRelay
                 $message = $exception instanceof \Illuminate\Http\Client\RequestException
                     ? ($exception->response->json('message') ?? 'Video hub request failed (HTTP '.$exception->response->status().').')
                     : $exception->getMessage();
-                $job->update(['sync_error' => mb_substr($message, 0, 2000)] + ($rejected
+                VideoGeneration::whereKey($job->id)->update(['sync_error' => mb_substr($message, 0, 2000)]);
+                if ($rejected) VideoGeneration::whereKey($job->id)->where('status', 'cancelling')->update(['status' => 'cancelled']);
+                VideoGeneration::whereKey($job->id)->whereNotIn('status', ['cancelling', 'cancelled'])->update(['sync_error' => mb_substr($message, 0, 2000)] + ($rejected
                     ? ['status'=>'draft', 'queued_at'=>null, 'progress'=>0] : []));
             }
         });

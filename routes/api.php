@@ -27,5 +27,6 @@ Route::prefix('video/worker')->middleware(\App\Http\Middleware\VideoToken::class
 Route::prefix('video/relay')->middleware(\App\Http\Middleware\VideoToken::class.':relay')->group(function () {
     Route::post('/', [\App\Http\Controllers\VideoRelayController::class, 'store']);
     Route::get('{video}', [\App\Http\Controllers\VideoRelayController::class, 'show']);
+    Route::post('{video}/cancel', [\App\Http\Controllers\VideoRelayController::class, 'cancel']);
     Route::get('{video}/file', [\App\Http\Controllers\VideoRelayController::class, 'file']);
 });

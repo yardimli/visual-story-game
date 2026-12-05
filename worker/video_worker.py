@@ -28,6 +28,10 @@ class WorkflowError(Exception):
     """A definite validation or generation failure, rather than a lost connection."""
 
 
+class JobCancelled(Exception):
+    """Cancellation was acknowledged after the ComfyUI request stopped."""
+
+
 class JobGone(Exception):
     """The server no longer has this job (for example its story was deleted)."""
 
@@ -179,7 +183,30 @@ class Worker:
         }).json()
         self.state["status"] = response["status"]
         self.save()
+        if response["status"] == "cancelling" and status != "cancelled":
+            self.cancel_job()
+            raise JobCancelled()
         return response["status"]
+
+    def cancel_job(self):
+        prompt_id = self.state.get("prompt_id")
+        if not prompt_id and self.state.get("submission_attempted"):
+            prompt_id = find_prompt(self.state["job"]["id"], self.comfy_get("/queue"), self.comfy_get("/history"))
+            if not prompt_id:
+                raise requests.RequestException("Cannot confirm cancellation of an uncertain submission; check ComfyUI queue/history.")
+        if prompt_id:
+            # Delete only this queued prompt; never clear other users' work.
+            response = requests.post(self.comfy + "/queue", json={"delete": [prompt_id]}, timeout=30)
+            response.raise_for_status()
+            queue = self.comfy_get("/queue")
+            if any(entry[1] == prompt_id for entry in queue.get("queue_running", [])):
+                response = requests.post(self.comfy + "/interrupt", json={"prompt_id": prompt_id}, timeout=30)
+                response.raise_for_status()
+            queue = self.comfy_get("/queue")
+            if any(entry[1] == prompt_id for entry in queue.get("queue_running", []) + queue.get("queue_pending", [])):
+                # Keep the journal and retry until the GPU actually stops.
+                raise requests.RequestException("Waiting for ComfyUI to stop the cancelled prompt.")
+        self.heartbeat("cancelled")
 
     def upload_frame(self, frame):
         job = self.state["job"]
@@ -223,6 +250,8 @@ class Worker:
 
     def run_job(self):
         job = self.state["job"]
+        if self.heartbeat(self.state.get("status", "claimed") if self.state.get("status") != "cancelling" else "claimed") in ["cancelled", "completed", "failed"]:
+            return
         if not self.state.get("prompt_id"):
             self.submit()
         prompt_id = self.state["prompt_id"]
@@ -255,6 +284,7 @@ class Worker:
                 if time.monotonic() - last_poll < 10:
                     continue
                 last_poll = time.monotonic()
+                self.heartbeat(self.state["status"] if self.state.get("status") in ["running", "uploading"] else "submitting", progress)
                 history = self.comfy_get("/history/" + prompt_id).get(prompt_id)
                 if history:
                     status = history.get("status", {})
@@ -298,6 +328,7 @@ class Worker:
                 for chunk in response.iter_content(1024 * 1024):
                     stream.write(chunk)
                     digest.update(chunk)
+        self.heartbeat("uploading", 99)
         with path.open("rb") as stream:
             multipart = MultipartEncoder(fields={"sha256": digest.hexdigest(), "video": ("result.mp4", stream, "video/mp4")})
             self.api("POST", f"/{job['id']}/complete", data=multipart, headers={"Content-Type": multipart.content_type})
@@ -320,9 +351,14 @@ class Worker:
                     LOG.info("Claimed video %s (%s)", job["id"], job["engine"])
                 try:
                     self.run_job()
+                except JobCancelled:
+                    LOG.info("Cancelled video %s", self.state["job"]["id"])
                 except WorkflowError as error:
                     LOG.error("%s", error)
-                    self.heartbeat("failed", error=str(error)[:4000])
+                    try:
+                        self.heartbeat("failed", error=str(error)[:4000])
+                    except JobCancelled:
+                        LOG.info("Cancelled video %s", self.state["job"]["id"])
                 self.journal.unlink(missing_ok=True)
                 self.state = None
             except (requests.RequestException, OSError, ValueError) as error:

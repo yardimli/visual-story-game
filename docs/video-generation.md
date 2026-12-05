@@ -242,3 +242,22 @@ worker\.venv\Scripts\python.exe -m unittest discover -s worker -p "test_*.py"
 
 These tests do not submit paid requests or run GPU rendering. A real render
 requires the server credentials, running ComfyUI, installed models, and worker.
+
+## Cancelling video jobs
+
+Use **Cancel generation** on an active video card. Jobs still waiting on the hub
+are cancelled immediately. Claimed or running jobs show **Cancelling** until the
+Python worker removes their ComfyUI queue entry or interrupts their render and
+confirms it has stopped. Offline workers retain the request until reconnecting.
+Cancelled jobs can be deleted or copied into a new draft. Completion can win a
+race with cancellation; an already completed result remains available.
+
+Deploy these changes to the web app, relay hub (if used), and ComfyUI computer's
+repository, then restart Laravel queue workers and the Python video worker. Use
+a current ComfyUI version supporting targeted `/interrupt` with `prompt_id`;
+older versions can interpret interruption as global. The worker never clears
+the whole queue. No database migration is needed.
+
+Both MiniMax engines default to 16:9 and 0.6 megapixels. Reference defaults to
+Fast mode (Lightning LoRA). Explicit saved parameters, including fast mode off,
+are preserved.

@@ -267,7 +267,7 @@
                             class="w-full"
                         ></video></template>
                     <div
-                        x-show="!['draft','completed','failed'].includes(job.status)"
+                        x-show="!['draft','completed','failed','cancelled'].includes(job.status)"
                         class="flex items-center gap-3 text-sm"
                         role="status"
                     ><span
@@ -307,7 +307,7 @@
                         >Edit</button>
                         <button
                             type="button"
-                            x-show="['completed','failed'].includes(job.status)"
+                            x-show="['completed','failed','cancelled'].includes(job.status)"
                             class="btn-secondary"
                             :disabled="busy"
                             @click="edit(job,true)"
@@ -320,11 +320,12 @@
                         >Download MP4</a>
                         <button
                             type="button"
-                            x-show="['draft','completed','failed'].includes(job.status)"
+                            x-show="['draft','completed','failed','cancelled'].includes(job.status)"
                             class="btn-secondary"
                             :disabled="busy"
                             @click="$busy($el, async () => (remove(job)))"
                         >Delete</button>
+                        <button type="button" class="btn" x-show="!['draft','completed','failed','cancelled','cancelling'].includes(job.status)" :disabled="busy" @click="cancel(job)">Cancel generation</button>
                     </div>
                 </article>
             </template>

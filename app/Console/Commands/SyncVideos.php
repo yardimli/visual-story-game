@@ -17,7 +17,7 @@ class SyncVideos extends Command
         if (config('video.mode') !== 'relay') {
             return self::SUCCESS;
         }
-        VideoGeneration::whereNotIn('status', ['draft', 'completed', 'failed'])->orderBy('created_at')
+        VideoGeneration::whereNotIn('status', ['draft', 'completed', 'failed', 'cancelled'])->orderBy('created_at')
             ->each(fn ($job) => SyncVideo::dispatch($job->id), 20);
 
         return self::SUCCESS;

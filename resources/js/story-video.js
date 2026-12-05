@@ -84,7 +84,7 @@ export function storyVideo(url, uploadUrl) {
         },
         async pollStatuses() {
             if (this.destroyed || this.polling || this.loading || this.busy) return;
-            const ids = this.jobs.filter(job => !['draft', 'completed', 'failed'].includes(job.status)).map(job => job.id);
+            const ids = this.jobs.filter(job => !['draft', 'completed', 'failed', 'cancelled'].includes(job.status)).map(job => job.id);
             if (!ids.length) return;
             this.polling = true;
             try {
@@ -178,6 +178,12 @@ export function storyVideo(url, uploadUrl) {
             this.error = '';
             this.$refs.videoFormDialog.showModal();
         },
+        cancel(job) {
+            return this.perform(async () => {
+                const result = await this.request(`/${job.id}/cancel`, 'POST');
+                this.notice = result.status === 'cancelled' ? 'Video cancelled.' : 'Cancellation requested. Waiting for the video worker.';
+            });
+        },
         queue(job) {
             return this.perform(() => this.request(`/${job.id}/queue`, 'POST'));
         },
@@ -236,6 +242,8 @@ export function storyVideo(url, uploadUrl) {
                     downloading: 'Downloading MP4',
                     completed: 'Completed',
                     failed: 'Failed',
+                    cancelling: 'Cancelling — waiting for worker',
+                    cancelled: 'Cancelled',
                 }[job.status] || job.status
             );
         },

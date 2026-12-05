@@ -20,7 +20,7 @@ class VideoWorkerController extends Controller
             // Serialize claims for this credential, including retries after a lost response.
             DB::table('video_access_tokens')->where('id', $token->id)->lockForUpdate()->first();
             $job = VideoGeneration::where('worker_token_id', $token->id)->where('worker_id', $data['worker_id'])
-                ->whereIn('status', ['claimed', 'submitting', 'running', 'uploading'])->lockForUpdate()->first();
+                ->whereIn('status', ['claimed', 'submitting', 'running', 'uploading', 'cancelling'])->lockForUpdate()->first();
             if (! $job) {
                 $job = VideoGeneration::where('status', 'queued')->where(function ($query) use ($data) {
                     foreach ($data['engines'] as $id => $version) {
@@ -59,7 +59,7 @@ class VideoWorkerController extends Controller
     {
         $this->authorizeJob($request, $video);
         $data = $request->validate([
-            'status' => 'required|in:claimed,submitting,running,uploading,failed',
+            'status' => 'required|in:claimed,submitting,running,uploading,failed,cancelled',
             'progress' => 'sometimes|integer|min:0|max:99', 'prompt_id' => 'nullable|string|max:100',
             'started_at' => 'nullable|date',
             'error' => 'nullable|string|max:4000',
@@ -67,9 +67,14 @@ class VideoWorkerController extends Controller
 
         return DB::transaction(function () use ($video, $data) {
             $job = VideoGeneration::whereKey($video->id)->lockForUpdate()->firstOrFail();
-            if (in_array($job->status, ['completed', 'failed'])) {
+            if (in_array($job->status, ['completed', 'failed', 'cancelled'])) {
                 return response()->json($job->presentation());
             }
+            if ($job->status === 'cancelling') {
+                $job->update(['heartbeat_at' => now()] + ($data['status'] === 'cancelled' ? ['status' => 'cancelled'] : []));
+                return response()->json($job->presentation());
+            }
+            abort_if($data['status'] === 'cancelled', 409, 'Cancellation was not requested.');
             $ranks = ['claimed' => 0, 'submitting' => 1, 'running' => 2, 'uploading' => 3, 'failed' => 4];
             abort_if($ranks[$data['status']] < $ranks[$job->status], 409, 'Job state cannot move backwards.');
             abort_if($job->prompt_id && ! empty($data['prompt_id']) && $job->prompt_id !== $data['prompt_id'], 409, 'This job already has a ComfyUI request.');
@@ -90,7 +95,7 @@ class VideoWorkerController extends Controller
         if ($video->status === 'completed') {
             return response()->json($video->presentation());
         }
-        abort_if($video->status === 'failed', 409, 'This job has failed.');
+        abort_if(in_array($video->status, ['failed', 'cancelling', 'cancelled']), 409, 'This job has failed.');
         $request->validate(['video' => 'required|file|max:'.config('video.max_upload_kb'), 'sha256' => 'required|string|size:64']);
         $path = $request->file('video')->getRealPath();
         abort_unless(hash_equals($request->sha256, hash_file('sha256', $path)), 422, 'Video checksum mismatch.');

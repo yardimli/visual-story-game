@@ -97,12 +97,20 @@ class VideoController extends Controller
         return response()->json($video->fresh()->presentation(), 202);
     }
 
+    public function cancel(Request $request, Story $story, VideoGeneration $video, \App\Services\VideoCancellation $cancellation)
+    {
+        $this->owner($request, $story, $video);
+        $job = $cancellation->cancel($video, config('video.mode') === 'relay');
+        if (config('video.mode') === 'relay') \App\Jobs\SyncVideo::dispatch($job->id);
+        return response()->json($job->presentation());
+    }
+
     public function destroy(Request $request, Story $story, VideoGeneration $video)
     {
         $this->owner($request, $story, $video);
         DB::transaction(function () use ($video) {
             $job = VideoGeneration::whereKey($video->id)->lockForUpdate()->firstOrFail();
-            abort_unless(in_array($job->status, ['draft', 'completed', 'failed']), 409, 'Wait for this job to finish before deleting it.');
+            abort_unless(in_array($job->status, ['draft', 'completed', 'failed', 'cancelled']), 409, 'Wait for this job to finish before deleting it.');
             foreach (\App\Models\StoryPage::where('story_id', $job->story_id)->lockForUpdate()->get() as $page) {
                 $document = $page->visual_document;
                 $changed = false;

@@ -121,3 +121,16 @@ test('reference selection preserves order, enforces limit and survives draft edi
     assert.equal(video.form.engine, 'fast');
     assert.deepEqual(video.form.reference_asset_ids, []);
 });
+
+ test('cancel requests cancellation and stops polling cancelled jobs', async () => {
+    const video = storyVideo('/videos', '/assets');
+    const calls = [];
+    video.request = async (path, method) => { calls.push([path, method]); return {status: 'cancelling'}; };
+    video.load = async () => {};
+    await video.cancel({id: 'job'});
+    assert.deepEqual(calls, [['/job/cancel', 'POST']]);
+    assert.match(video.notice, /Waiting/);
+    video.jobs = [{id: 'job', status: 'cancelled'}];
+    await video.pollStatuses();
+    assert.equal(calls.length, 1);
+});

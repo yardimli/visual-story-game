@@ -35,7 +35,7 @@ class VideoGeneration extends Model
             'last_frame_url' => $this->story_id ? ($this->last_path ? route('videos.frame', [$this->story_id, $this, 'last']) : ($this->last_asset_id ? route('assets.show', $this->last_asset_id) : null)) : null,
             'has_last_frame' => (bool) $this->last_path,
             'reference_count' => count($this->reference_paths ?? []),
-            'worker_offline' => in_array($this->status, ['claimed', 'submitting', 'running', 'uploading'])
+            'worker_offline' => in_array($this->status, ['claimed', 'submitting', 'running', 'uploading', 'cancelling'])
                 && $this->heartbeat_at?->lt(now()->subMinutes(2)),
             'url' => $this->status === 'completed' && $this->story_id
                 ? route('videos.file', [$this->story_id, $this]) : null,

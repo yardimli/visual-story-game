@@ -39,11 +39,11 @@ class SyncVideo implements ShouldQueue, ShouldBeUnique
     {
         if (config('video.mode') !== 'relay') return;
         $video = VideoGeneration::find($this->videoId);
-        if (! $video || in_array($video->status, ['draft', 'completed', 'failed'])) return;
+        if (! $video || in_array($video->status, ['draft', 'completed', 'failed', 'cancelled'])) return;
 
         $relay->sync($video);
         $video = $video->fresh();
-        if ($video && ! in_array($video->status, ['draft', 'completed', 'failed'])) {
+        if ($video && ! in_array($video->status, ['draft', 'completed', 'failed', 'cancelled'])) {
             // Release the worker for image/audio work while the GPU renders remotely.
             $this->release($video->sync_error ? 60 : 15);
         }
