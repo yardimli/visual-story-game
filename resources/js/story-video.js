@@ -1,3 +1,4 @@
+import { uploadImages } from './image-upload.js';
 export function storyVideo(url, uploadUrl) {
     return {
         engines: {},
@@ -23,10 +24,10 @@ export function storyVideo(url, uploadUrl) {
         jobs: [],
         showArchived: false,
         get visibleJobs() {
-            return this.jobs.filter(job => this.showArchived || !job.archived);
+            return this.jobs.filter((job) => this.showArchived || !job.archived);
         },
         get archivedCount() {
-            return this.jobs.filter(job => job.archived).length;
+            return this.jobs.filter((job) => job.archived).length;
         },
         archive(job) {
             return this.perform(async () => {
@@ -34,7 +35,15 @@ export function storyVideo(url, uploadUrl) {
                 this.notice = job.archived ? 'Video restored.' : 'Video archived.';
             });
         },
-        form: { name: '', prompt: '', engine: '', parameters: {}, first_asset_id: '', last_asset_id: '', reference_asset_ids: [] },
+        form: {
+            name: '',
+            prompt: '',
+            engine: '',
+            parameters: {},
+            first_asset_id: '',
+            last_asset_id: '',
+            reference_asset_ids: [],
+        },
         editing: null,
         busy: false,
         loading: false,
@@ -97,19 +106,23 @@ export function storyVideo(url, uploadUrl) {
         },
         async pollStatuses() {
             if (this.destroyed || this.polling || this.loading || this.busy) return;
-            const ids = this.jobs.filter(job => !['draft', 'completed', 'failed', 'cancelled'].includes(job.status)).map(job => job.id);
+            const ids = this.jobs
+                .filter((job) => !['draft', 'completed', 'failed', 'cancelled'].includes(job.status))
+                .map((job) => job.id);
             if (!ids.length) return;
             this.polling = true;
             try {
                 for (let i = 0; i < ids.length; i += 50) {
                     if (this.destroyed || this.loading || this.busy) return;
                     const query = new URLSearchParams();
-                    ids.slice(i, i + 50).forEach(id => query.append('ids[]', id));
+                    ids.slice(i, i + 50).forEach((id) => query.append('ids[]', id));
                     const data = await this.request('/status?' + query);
                     if (this.destroyed || this.loading || this.busy) return;
-                    const updates = new Map(data.jobs.map(job => [job.id, job]));
+                    const updates = new Map(data.jobs.map((job) => [job.id, job]));
                     const missing = new Set(data.missing_ids || []);
-                    this.jobs = this.jobs.filter(job => !missing.has(job.id)).map(job => ({ ...job, ...updates.get(job.id) }));
+                    this.jobs = this.jobs
+                        .filter((job) => !missing.has(job.id))
+                        .map((job) => ({ ...job, ...updates.get(job.id) }));
                 }
             } catch (error) {
                 this.error = error.message;
@@ -181,9 +194,12 @@ export function storyVideo(url, uploadUrl) {
                 name: job.name,
                 prompt: job.prompt,
                 engine: job.engine,
-                parameters: Object.fromEntries(Object.entries(this.engines[job.engine]?.parameters || {}).map(
-                    ([key, parameter]) => [key, job.parameters?.[key] ?? parameter.default],
-                )),
+                parameters: Object.fromEntries(
+                    Object.entries(this.engines[job.engine]?.parameters || {}).map(([key, parameter]) => [
+                        key,
+                        job.parameters?.[key] ?? parameter.default,
+                    ]),
+                ),
                 first_asset_id: job.first_asset_id,
                 last_asset_id: job.last_asset_id || '',
                 reference_asset_ids: [...(job.reference_asset_ids || [])],
@@ -194,7 +210,10 @@ export function storyVideo(url, uploadUrl) {
         cancel(job) {
             return this.perform(async () => {
                 const result = await this.request(`/${job.id}/cancel`, 'POST');
-                this.notice = result.status === 'cancelled' ? 'Video cancelled.' : 'Cancellation requested. Waiting for the video worker.';
+                this.notice =
+                    result.status === 'cancelled'
+                        ? 'Video cancelled.'
+                        : 'Cancellation requested. Waiting for the video worker.';
             });
         },
         queue(job) {
@@ -218,17 +237,24 @@ export function storyVideo(url, uploadUrl) {
                 if (this.editing === job.id) this.reset();
             });
         },
+        uploadProgress: '',
         upload(event, frame) {
             const file = event.target.files[0];
             if (!file) return;
             return this.perform(async () => {
-                const body = new FormData();
-                body.append('role', frame === 'reference' ? 'scene' : (frame === 'first' ? 'start' : 'end'));
-                body.append('images[]', file);
-                const data = await this.request(uploadUrl, 'POST', body);
-                this.assets.unshift(data.assets[0]);
-                if (frame === 'reference') this.addReference(data.assets[0].id);
-                else this.form[`${frame}_asset_id`] = data.assets[0].id;
+                await uploadImages({
+                    files: [file],
+                    url: uploadUrl,
+                    role: frame === 'reference' ? 'scene' : frame === 'first' ? 'start' : 'end',
+                    progress: (label) => {
+                        this.uploadProgress = label;
+                    },
+                    uploaded: (assets) => {
+                        this.assets.unshift(assets[0]);
+                        if (frame === 'reference') this.addReference(assets[0].id);
+                        else this.form[`${frame}_asset_id`] = assets[0].id;
+                    },
+                });
                 event.target.value = '';
             });
         },

@@ -1,3 +1,4 @@
+import { uploadImages } from './image-upload.js';
 import { generationStatuses } from './generation-poll.js';
 import { gameRuntime } from './game-runtime.js';
 import { containerPlans, containerVisible, containerGeometry } from './container-plans.js';
@@ -234,7 +235,9 @@ export function sceneEditor(options) {
                     const response = await fetch(options.videoUrl, { headers: { Accept: 'application/json' } });
                     if (!response.ok) throw new Error('Could not load scene videos. Try again.');
                     const data = await response.json();
-                    this.introVideos = data.jobs.filter((job) => job.status === 'completed' && !job.archived && job.url);
+                    this.introVideos = data.jobs.filter(
+                        (job) => job.status === 'completed' && !job.archived && job.url,
+                    );
                 } catch (error) {
                     this.introVideosError = error.message;
                 } finally {
@@ -248,7 +251,7 @@ export function sceneEditor(options) {
             },
             selectIntroVideo(id) {
                 if (this.videoPickerAreaId) {
-                    const area = this.visual.hotspots.find(h => h.id === this.videoPickerAreaId);
+                    const area = this.visual.hotspots.find((h) => h.id === this.videoPickerAreaId);
                     if (area) area.action_video_id = id;
                 } else this.visual.intro_video_id = id;
                 this.changed();
@@ -262,9 +265,18 @@ export function sceneEditor(options) {
                     }, 1000);
                 watchNotices(this, { status: 'success', error: 'error', uploadStatus: 'success' });
                 window.vsgSceneEditor = this;
-                this.dialogSettingsListener = (e) => { this.dialogSettings = e.detail || {}; };
+                this.uploadedAssetsListener = (event) => {
+                    const incoming = event.detail || [];
+                    this.assets = [...incoming, ...this.assets.filter((a) => !incoming.some((b) => a.id === b.id))];
+                };
+                window.addEventListener('vsg-assets-uploaded', this.uploadedAssetsListener);
+                this.dialogSettingsListener = (e) => {
+                    this.dialogSettings = e.detail || {};
+                };
                 window.addEventListener('vsg-dialog-settings', this.dialogSettingsListener);
-                this.uiThemeListener = (e) => { this.uiTheme = e.detail; };
+                this.uiThemeListener = (e) => {
+                    this.uiTheme = e.detail;
+                };
                 window.addEventListener('vsg-ui-theme', this.uiThemeListener);
                 this.unavailableTextListener = (e) => {
                     this.unavailableText = e.detail.text || 'You cannot do that yet.';
@@ -324,7 +336,7 @@ export function sceneEditor(options) {
                     this.jobs = data.jobs;
                     this.flagDefinitions = data.game_flags || [];
                     this.dialogSettings = data.dialog_settings || {};
-                    this.uiTheme = data.ui_theme || {id: 'text', renderer: 'existing_css'};
+                    this.uiTheme = data.ui_theme || { id: 'text', renderer: 'existing_css' };
                     this.cursorTooltips = data.cursor_tooltips || {};
                     this.unavailableText = data.unavailable_text || 'You cannot do that yet.';
                     this.unavailableTimeout = data.unavailable_timeout_ms ?? 1000;
@@ -374,6 +386,7 @@ export function sceneEditor(options) {
                 this.polling = setInterval(() => this.refresh(), 5000);
             },
             destroy() {
+                window.removeEventListener('vsg-assets-uploaded', this.uploadedAssetsListener);
                 window.removeEventListener('vsg-unavailable-text', this.unavailableTextListener);
                 window.removeEventListener('vsg-dialog-settings', this.dialogSettingsListener);
                 window.removeEventListener('vsg-ui-theme', this.uiThemeListener);
@@ -520,48 +533,52 @@ export function sceneEditor(options) {
                 };
             },
 
-            async uploadReferences(input) {
-                const files = [...input.files];
-                if (!files.length || this.uploading) return;
-                if (files.length > 8 || files.some((f) => f.size > 10 * 1024 * 1024)) {
-                    this.error = 'Choose up to 8 images, no larger than 10 MB each.';
-                    input.value = '';
-                    return;
-                }
+            libraryUploadProgress: '',
+            async uploadLibraryImages(input, role = 'scene') {
+                if (this.uploading || !input.files.length) return;
                 this.uploading = true;
-                this.uploadStatus = 'Uploading references…';
+                this.error = '';
                 try {
-                    const body = new FormData();
-                    body.append('role', 'reference');
-                    files.forEach((f) => body.append('images[]', f));
-                    const response = await fetch(options.upload, {
-                        method: 'POST',
-                        headers: {
-                            Accept: 'application/json',
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    await uploadImages({
+                        files: input.files,
+                        url: options.upload,
+                        model: rememberedModel('vsg-writing-model', options.writingModel || ''),
+                        role,
+                        progress: (label) => {
+                            this.libraryUploadProgress = label;
                         },
-                        body,
+                        uploaded: (assets) => {
+                            this.assets = [
+                                ...assets,
+                                ...this.assets.filter((a) => !assets.some((newAsset) => newAsset.id === a.id)),
+                            ];
+                            if (role === 'reference')
+                                this.references = [
+                                    ...new Set([...this.references, ...assets.map((a) => String(a.id))]),
+                                ];
+                        },
                     });
-                    const data = await response.json();
-                    if (!response.ok)
-                        throw new Error(
-                            Object.values(data.errors ?? {})
-                                .flat()
-                                .join(' ') ||
-                                data.message ||
-                                'Upload failed.',
-                        );
-                    this.assets = [...data.assets, ...this.assets];
-                    this.references = [...new Set([...this.references, ...data.assets.map((a) => String(a.id))])];
-                    window.dispatchEvent(new CustomEvent('vsg-assets-uploaded', { detail: data.assets }));
-                    this.uploadStatus = `${data.assets.length} reference image(s) uploaded and selected. Saved in References.`;
-                } catch (e) {
-                    this.uploadStatus = '';
-                    this.error = e.message || 'Upload failed. Please try again.';
+                } catch (error) {
+                    this.error = error.message;
+                    this.libraryUploadProgress = '';
                 } finally {
                     this.uploading = false;
                     input.value = '';
                 }
+            },
+            async uploadReferences(input) {
+                return this.uploadLibraryImages(input, 'reference');
+            },
+            get uploadedLibraryImages() {
+                const generated = new Set(this.jobs.flatMap((job) => job.asset_ids || []));
+                return this.assets.filter(
+                    (a) =>
+                        a.caption &&
+                        !generated.has(a.id) &&
+                        (this.showArchived || !a.archived) &&
+                        (!this.imageCategoryFilter ||
+                            this.imageCategoryFilter === (a.role === 'character' ? 'characters' : 'scene')),
+                );
             },
             paletteBusy: false,
 
@@ -1174,7 +1191,7 @@ export function sceneEditor(options) {
                     const data = await this.request(asset.update_url || options.assetBase + '/' + id, 'PATCH', changes);
                     // asset() returns a display copy with a cached media URL.
                     // Update the current library, including after polling replaces it.
-                    this.assets = this.assets.map(item => item.id === Number(id) ? { ...item, ...data } : item);
+                    this.assets = this.assets.map((item) => (item.id === Number(id) ? { ...item, ...data } : item));
                     delete this.assetNames[id];
                     notify(
                         'archived' in changes
@@ -1500,10 +1517,16 @@ export function sceneEditor(options) {
                 this.jobs = [...this.jobs.filter((job) => job.localFailure), ...jobs];
             },
             async refresh() {
-                if (globalThis.document?.hidden || this.statusPolling || this.generating || !this.jobs.some((j) => ['queued', 'running'].includes(j.status))) return;
+                if (
+                    globalThis.document?.hidden ||
+                    this.statusPolling ||
+                    this.generating ||
+                    !this.jobs.some((j) => ['queued', 'running'].includes(j.status))
+                )
+                    return;
                 this.statusPolling = true;
                 try {
-                    const status = await generationStatuses(this.jobs, path => this.request(path), options.url);
+                    const status = await generationStatuses(this.jobs, (path) => this.request(path), options.url);
                     const d = status.finished ? await this.request(options.url) : { jobs: status.jobs };
                     for (const job of d.jobs) {
                         const previous = this.jobs.find((j) => j.id === job.id);

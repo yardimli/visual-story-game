@@ -133,12 +133,23 @@
                             accept="image/png,image/jpeg,image/webp"
                             class="hidden"
                             @change="upload($event)"
-                        ><button
+                        >
+                        <p
+                            role="status"
+                            aria-live="polite"
+                            x-show="uploadProgress"
+                            class="flex items-center gap-2 text-sm"
+                        ><span
+                                x-show="busy"
+                                class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-stone-400 border-t-transparent"
+                                aria-hidden="true"
+                            ></span><span x-text="uploadProgress"></span></p><button
                             type="button"
                             class="btn-secondary"
                             @click="assetSearch='';$refs.characterAssetPicker.showModal()"
                             :disabled="busy || draft.views.length >= 16"
-                        >Choose project images</button></div>
+                        >Choose project images</button>
+                    </div>
                     <div class="grid gap-3 sm:grid-cols-2"><template
                             x-for="(view,index) in draft.views"
                             :key="index"

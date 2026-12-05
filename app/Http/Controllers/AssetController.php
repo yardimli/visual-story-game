@@ -6,14 +6,25 @@ use Illuminate\Support\Facades\Storage;
 class AssetController extends Controller {
     public function store(Request $request,Story $story) {
         abort_unless($story->user_id===$request->user()->id,404);
-        $request->validate(['images'=>'required|array|min:1|max:8','images.*'=>'required|file|mimes:png,jpg,jpeg,webp|max:10240','role'=>'required|in:reference,character,environment,object,style,start,end,scene']);
+        $request->validate(['images'=>'required|array|min:1|max:8','model'=>'nullable|string|max:200','images.*'=>'required|image|mimes:png,jpg,jpeg,webp|max:10240','role'=>'required|in:reference,character,environment,object,style,start,end,scene']);
         $uploaded=[];
-        foreach($request->file('images') as $file) {
+        $model=$request->input('model') ?: ($story->llm_model ?: config('story.default_llm_model'));
+        // Caption the complete batch before persisting, so a failure cannot leave partial uploads.
+        $captions=[];
+        foreach($request->file('images') as $file) $captions[]=app(\App\Services\ImageCaptioner::class)->caption($request->user(),$story,$file,$model);
+        $paths=[];
+        try {
+        \Illuminate\Support\Facades\DB::transaction(function()use($request,$story,$captions,$model,&$uploaded,&$paths){
+        foreach($request->file('images') as $index=>$file) {
             $path=$file->store('stories/'.$story->id,'local');
-            $asset=$story->assets()->create(['name'=>$file->getClientOriginalName(),'path'=>$path,'mime'=>$file->getMimeType(),'bytes'=>$file->getSize(),'role'=>$request->role]);
-            $uploaded[]=['id'=>$asset->id,'name'=>$asset->name,'url'=>route('assets.show',$asset),'role'=>$asset->role];
+            if(!$path)throw new \RuntimeException('Could not save the uploaded image.');
+            $paths[]=$path;
+            $asset=$story->assets()->create(['caption'=>$captions[$index],'caption_model'=>$model,'name'=>$file->getClientOriginalName(),'path'=>$path,'mime'=>$file->getMimeType(),'bytes'=>$file->getSize(),'role'=>$request->role]);
+            $uploaded[]=['id'=>$asset->id,'name'=>$asset->name,'url'=>route('assets.show',$asset),'role'=>$asset->role,'caption'=>$asset->caption,'category'=>$asset->role==='character'?'characters':'scene','update_url'=>route('assets.update',$asset),'archived'=>false];
         }
-        if($request->expectsJson()) return response()->json(['assets'=>$uploaded],201);
+        });
+        }catch(\Throwable $error){Storage::disk('local')->delete($paths);throw $error;}
+        if($request->expectsJson()) return response()->json(['assets'=>$uploaded,'remaining'=>$request->user()->fresh()->availableCredit()/1000000],201);
         return back()->with('status','Reference images uploaded.');
     }
     public function update(Request $request,Asset $asset) {

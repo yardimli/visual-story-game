@@ -21,6 +21,7 @@ class StudioTest extends TestCase {
     }
     public function test_inline_reference_upload_returns_library_thumbnails_without_generating(): void {
         Storage::fake('local');$u=User::factory()->create();$s=$this->story($u);
+        $this->mock(\App\Services\ImageCaptioner::class)->shouldReceive('caption')->andReturn('A reference image is shown. It contains visible details. It can guide the story artwork.');
         $response=$this->actingAs($u)->postJson(route('assets.store',$s),['images'=>[UploadedFile::fake()->image('note.png'),UploadedFile::fake()->image('stone.png')],'role'=>'reference']);
         $response->assertCreated()->assertJsonCount(2,'assets')->assertJsonPath('assets.0.name','note.png');
         $assets=$s->assets()->get();$this->assertCount(2,$assets);
@@ -95,6 +96,7 @@ class StudioTest extends TestCase {
     }
     public function test_uploaded_references_are_private(): void {
         Storage::fake('local');$u=User::factory()->create();$s=$this->story($u);
+        $this->mock(\App\Services\ImageCaptioner::class)->shouldReceive('caption')->andReturn('A reference image is shown. It contains visible details. It can guide the story artwork.');
         $this->actingAs($u)->post(route('assets.store',$s),['images'=>[UploadedFile::fake()->image('reference.png')],'role'=>'character'])->assertRedirect();
         $asset=$s->assets()->first();Storage::disk('local')->assertExists($asset->path);
         $this->get(route('assets.show',$asset))->assertOk();

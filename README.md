@@ -132,3 +132,18 @@ Optional `--reference=unique-grant-id` prevents duplicate grants when repeating 
 ## Video generation
 
 See [Video generation setup](docs/video-generation.md) for the Windows ComfyUI worker, hub/localhost relay configuration, and extensible workflow registry.
+
+### Captioned uploads and duplicate media names
+
+Run `php artisan migrate --force` when deploying to add the image caption fields, and build the frontend with `npm run build`. Image uploads use the currently selected chat model (which must support image input) and the normal AI credit/accounting flow. A successful upload saves the filename and a three-sentence caption. Multi-file uploads process sequentially; if one fails, already completed images remain saved and the remaining files are not uploaded.
+
+New image, audio and video names are automatically suffixed with `-2`, `-3`, etc. on collision within the story's corresponding media library, including drafts and archived media. Duplicating a suffixed name continues the sequence. Other stories can reuse the same names.
+
+To clean up existing duplicates once on the server:
+
+```sh
+php artisan media:unique-names --dry-run
+php artisan media:unique-names
+```
+
+Use `--story=123` to limit either command to a single story. The command keeps the oldest occurrence, skips occupied suffixes, and only updates name fields (including image display names). IDs, stored file paths, scene documents and media assignments are unchanged. It is safe to run again; already unique names stay unchanged.

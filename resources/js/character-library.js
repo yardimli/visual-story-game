@@ -1,3 +1,4 @@
+import { uploadImages } from './image-upload.js';
 import { notify } from './toasts.js';
 
 export function characterLibrary(options) {
@@ -6,6 +7,7 @@ export function characterLibrary(options) {
         assets: [],
         draft: null,
         busy: false,
+        uploadProgress: '',
         loading: false,
         error: '',
         viewLabel: 'Front view',
@@ -90,12 +92,18 @@ export function characterLibrary(options) {
             try {
                 if (files.length > 8 || this.draft.views.length + files.length > 16)
                     throw new Error('Upload up to 8 images at once, with up to 16 views per character.');
-                const body = new FormData();
-                body.append('role', 'character');
-                files.forEach((file) => body.append('images[]', file));
-                const data = await this.request(options.uploadUrl, 'POST', body);
-                this.assets.unshift(...data.assets);
-                data.assets.forEach((asset) => this.addView(asset));
+                await uploadImages({
+                    files,
+                    url: options.uploadUrl,
+                    role: 'character',
+                    progress: (label) => {
+                        this.uploadProgress = label;
+                    },
+                    uploaded: (assets) => {
+                        this.assets.unshift(...assets);
+                        assets.forEach((asset) => this.addView(asset));
+                    },
+                });
             } catch (error) {
                 this.error = error.message;
             } finally {

@@ -1,6 +1,38 @@
+import { uploadImages } from './image-upload.js';
+
 export function chatImages(options) {
     return {
         chatImageIds: [],
+        chatUploading: false,
+        chatUploadProgress: '',
+        async uploadChatImages(input) {
+            if (this.chatUploading || !input.files.length) return;
+            this.chatUploading = true;
+            this.chatImagesError = '';
+            try {
+                await uploadImages({
+                    files: input.files,
+                    url: options.uploadUrl,
+                    model: this.model,
+                    progress: (label) => {
+                        this.chatUploadProgress = label;
+                    },
+                    uploaded: (assets) => {
+                        this.chatImageAssets.unshift(...assets);
+                        this.chatImageCategory = '';
+                        this.chatImageIds = [
+                            ...new Set([...this.chatImageIds, ...assets.map((a) => String(a.id))]),
+                        ].slice(0, 16);
+                    },
+                });
+            } catch (error) {
+                this.chatImagesError = error.message;
+                this.chatUploadProgress = '';
+            } finally {
+                this.chatUploading = false;
+                input.value = '';
+            }
+        },
         chatImageAssets: [],
         chatImageCategories: {},
         chatImageCategory: '',

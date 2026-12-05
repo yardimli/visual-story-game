@@ -3,6 +3,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 class Asset extends Model {
+ use \App\Models\Concerns\HasUniqueMediaName;
  protected $guarded = ['id'];
  public function getRoleAttribute($value){return $value==='reference' && str_contains($this->attributes['path']??'', '/extraction/')?'extraction_reference':$value;}
  public static function withGenerationNames(Collection $assets, int $storyId): Collection {

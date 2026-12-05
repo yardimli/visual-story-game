@@ -7,6 +7,7 @@ use Illuminate\Support\Str;
 
 class VideoGeneration extends Model
 {
+ use \App\Models\Concerns\HasUniqueMediaName;
     public $incrementing = false;
 
     protected $keyType = 'string';

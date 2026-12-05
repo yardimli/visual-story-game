@@ -116,7 +116,10 @@
                                     accept="image/png,image/jpeg,image/webp"
                                     :disabled="busy"
                                     @change="upload($event,frame)"
-                                ></label>
+                                ><p role="status" aria-live="polite" x-show="uploadProgress" class="flex items-center gap-2 text-sm">
+                                    <span x-show="busy" class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-stone-400 border-t-transparent" aria-hidden="true"></span>
+                                    <span x-text="uploadProgress"></span>
+                                </p></label>
                         </div>
                     </template>
                 </div>

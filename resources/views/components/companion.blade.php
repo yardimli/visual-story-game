@@ -1,10 +1,14 @@
 @props(['story' => null, 'page' => null])
 @php
     $chatHistory = app(\App\Services\ChatHistory::class);
-    $snapshot = $chatHistory->snapshot($story ? $story->messages() : \App\Models\CompanionMessage::where('user_id', auth()->id()), auth()->user());
+    $snapshot = $chatHistory->snapshot(
+        $story ? $story->messages() : \App\Models\CompanionMessage::where('user_id', auth()->id()),
+        auth()->user(),
+    );
     $initial = $snapshot['messages'];
     $options = [
         'userId' => auth()->id(),
+        'uploadUrl' => $story ? route('assets.store', $story) : null,
         'imagesUrl' => $story ? route('videos.index', $story) : null,
         'storyId' => $story?->id,
         'endpoint' => $story ? route('chat.store', $story) : route('companion.store'),
@@ -52,11 +56,13 @@
                 :class="item.role === 'user' ? 'bg-stone-100 dark:bg-stone-800 ml-4' : 'bg-amber-50/50 dark:bg-stone-950'"
             >
 
-                <time class="mb-1 block text-xs text-stone-500 dark:text-stone-400"
+                <time
+                    class="mb-1 block text-xs text-stone-500 dark:text-stone-400"
                     x-show="item.created_at"
                     :datetime="messageTime(item.created_at, messageClock).iso"
                     :title="messageTime(item.created_at, messageClock).exact"
-                    x-text="messageTime(item.created_at, messageClock).label"></time>
+                    x-text="messageTime(item.created_at, messageClock).label"
+                ></time>
                 <button
                     type="button"
                     x-show="Number.isInteger(item.id) && !item.streaming"
@@ -293,6 +299,34 @@
         <div class="flex min-h-0 flex-col">
             <header class="flex shrink-0 flex-wrap items-center gap-3 border-b p-4">
                 <h2 class="font-serif text-xl">Images for chat</h2>
+                <button
+                    type="button"
+                    class="btn-secondary"
+                    :disabled="chatUploading || chatImagesLoading"
+                    @click="$refs.chatUploadInput.click()"
+                >Upload images</button>
+                <input
+                    x-ref="chatUploadInput"
+                    type="file"
+                    class="hidden"
+                    multiple
+                    accept="image/png,image/jpeg,image/webp"
+                    @change="uploadChatImages($event.target)"
+                    :disabled="chatUploading"
+                >
+                <p
+                    role="status"
+                    aria-live="polite"
+                    x-show="chatUploadProgress"
+                    class="flex items-center gap-2 text-sm"
+                >
+                    <span
+                        x-show="chatUploading"
+                        class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-stone-400 border-t-transparent"
+                        aria-hidden="true"
+                    ></span>
+                    <span x-text="chatUploadProgress"></span>
+                </p>
                 <label class="field"><span class="sr-only">Image category</span><select x-model="chatImageCategory">
                         <option value="">All categories</option><template
                             x-for="(name,key) in chatImageCategories"
@@ -357,6 +391,11 @@
                                     :disabled="chatImageIds.length >= 16 && !chatImageIds.includes(String(image.id))"
                                 ><span x-text="image.name"></span></label>
                             <p
+                                class="mt-2 text-xs"
+                                x-show="image.caption"
+                                x-text="image.caption"
+                            ></p>
+                            <p
                                 class="mt-1 text-xs"
                                 x-show="image.composition"
                                 x-text="image.composition?.description || ''"
@@ -366,14 +405,36 @@
             </div>
         </div>
     </dialog>
-    <dialog x-ref="contextDialog" class="rounded-xl bg-white p-6 text-stone-900 shadow-xl dark:bg-stone-900 dark:text-stone-100 max-w-lg"
-        aria-labelledby="context-size-title" @cancel.prevent="resolveContextConfirmation(false)" @close="if(contextConfirmation)resolveContextConfirmation(false)">
-        <h2 id="context-size-title" class="text-lg font-semibold">Large chat context</h2>
-        <p class="my-4">This request contains <strong x-text="contextBytes.toLocaleString() + ' bytes'"></strong> of context, above the 250,000-byte warning threshold. Sending more context may cost more and is still subject to the selected model’s limits.</p>
+    <dialog
+        x-ref="contextDialog"
+        class="rounded-xl bg-white p-6 text-stone-900 shadow-xl dark:bg-stone-900 dark:text-stone-100 max-w-lg"
+        aria-labelledby="context-size-title"
+        @cancel.prevent="resolveContextConfirmation(false)"
+        @close="if(contextConfirmation)resolveContextConfirmation(false)"
+    >
+        <h2
+            id="context-size-title"
+            class="text-lg font-semibold"
+        >Large chat context</h2>
+        <p class="my-4">This request contains <strong x-text="contextBytes.toLocaleString() + ' bytes'"></strong> of
+            context, above the 250,000-byte warning threshold. Sending more context may cost more and is still subject
+            to the selected model’s limits.</p>
         <div class="flex flex-wrap gap-3">
-            <button type="button" class="btn-secondary" @click="resolveContextConfirmation(false)">Cancel</button>
-            <button type="button" class="btn-secondary" @click="compactContext()">Compact context</button>
-            <button type="button" class="btn-primary" @click="resolveContextConfirmation(true)">Continue sending</button>
+            <button
+                type="button"
+                class="btn-secondary"
+                @click="resolveContextConfirmation(false)"
+            >Cancel</button>
+            <button
+                type="button"
+                class="btn-secondary"
+                @click="compactContext()"
+            >Compact context</button>
+            <button
+                type="button"
+                class="btn-primary"
+                @click="resolveContextConfirmation(true)"
+            >Continue sending</button>
         </div>
     </dialog>
     @include('studio.companion-help')

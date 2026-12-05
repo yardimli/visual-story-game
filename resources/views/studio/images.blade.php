@@ -147,6 +147,34 @@
                             class="btn-primary"
                             @click="$busy($el, async () => (openImageForm()))"
                         >Create image</button>
+                        <button
+                            type="button"
+                            class="btn-secondary"
+                            :disabled="uploading"
+                            @click="$refs.libraryUploadInput.click()"
+                        >Upload images</button>
+                        <input
+                            x-ref="libraryUploadInput"
+                            type="file"
+                            class="hidden"
+                            multiple
+                            accept="image/png,image/jpeg,image/webp"
+                            @change="uploadLibraryImages($event.target)"
+                            :disabled="uploading"
+                        >
+                        <p
+                            role="status"
+                            aria-live="polite"
+                            x-show="libraryUploadProgress"
+                            class="flex items-center gap-2 text-sm"
+                        >
+                            <span
+                                x-show="uploading"
+                                class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-stone-400 border-t-transparent"
+                                aria-hidden="true"
+                            ></span>
+                            <span x-text="libraryUploadProgress"></span>
+                        </p>
 
                         <select
                             class="audio-library-select"
@@ -180,9 +208,41 @@
                     x-ref="imageResults"
                 >
                     <p
-                        x-show="!historyJobs.length"
+                        x-show="!historyJobs.length && !uploadedLibraryImages.length"
                         class="p-2 text-sm text-stone-500"
                     >Your images and prepared prompts will appear here.</p>
+                    <template
+                        x-for="image in uploadedLibraryImages"
+                        :key="'upload-' + image.id"
+                    >
+                        <article
+                            class="min-w-0 self-start space-y-2 rounded-xl border border-stone-200 bg-white p-3 dark:border-stone-700 dark:bg-stone-900"
+                        >
+                            <label class="field">Image name<input
+                                    type="text"
+                                    maxlength="255"
+                                    :value="assetNames[image.id] ?? image.name"
+                                    @input="assetNames[image.id]=$event.target.value"
+                                    @change="renameAsset(image.id)"
+                                    :disabled="assetSaving[image.id]"
+                                ></label>
+                            <button
+                                type="button"
+                                class="w-full"
+                                @click="$dispatch('vsg-image',image)"
+                                :aria-label="'Enlarge ' + image.name"
+                            ><img
+                                    :src="$thumbnail(image.url)"
+                                    :alt="image.name"
+                                    loading="lazy"
+                                    class="max-h-60 w-full rounded-lg object-contain"
+                                ></button>
+                            <p
+                                class="text-sm"
+                                x-text="image.caption"
+                            ></p>
+                        </article>
+                    </template>
                     <template
                         x-for="job in visibleJobs"
                         :key="job.id"
@@ -533,8 +593,21 @@
                                 accept="image/png,image/jpeg,image/webp"
                                 @change="uploadReferences($event.target)"
                                 :disabled="uploading || generating"
-                            ><span class="text-xs font-normal text-stone-500">Up to 8 images, 10 MB
-                                each.</span></label>
+                            >
+                            <p
+                                role="status"
+                                aria-live="polite"
+                                x-show="libraryUploadProgress"
+                                class="flex items-center gap-2 text-sm"
+                            ><span
+                                    x-show="uploading"
+                                    class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-stone-400 border-t-transparent"
+                                    aria-hidden="true"
+                                ></span><span x-text="libraryUploadProgress"></span></p><span
+                                class="text-xs font-normal text-stone-500"
+                            >Up to 8 images, 10 MB
+                                each.</span>
+                        </label>
 
                         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3"><template
                                 x-for="a in referenceAssets.filter(a=>!characterReferenceIds.includes(String(a.id)))"
