@@ -9,5 +9,5 @@ class StoryCharacter extends Model
     public $incrementing = false;
     protected $keyType = 'string';
     protected $guarded = [];
-    protected $casts = ['views' => 'array', 'revision' => 'integer'];
+    protected $casts = ['original' => 'array', 'sets' => 'array', 'views' => 'array', 'revision' => 'integer'];
 }

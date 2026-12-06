@@ -77,9 +77,9 @@
                         character's appearance notes to preserve identity.</p>
                     <a
                         class="text-sm underline"
-                        href="{{ route('stories.edit', [$story, 'page' => $page->id, 'tab' => 'story', 'bible' => 'characters']) }}"
+                        href="{{ route('stories.edit', [$story, 'page' => $page->id, 'tab' => 'characters']) }}"
                         @click.prevent="if(await flush())window.location.assign($el.href)"
-                    >Manage characters in Story bible</a>
+                    >Manage characters</a>
                     <p
                         x-show="charactersLoading"
                         role="status"
@@ -87,7 +87,7 @@
                     <p
                         x-show="!charactersLoading && !characters.length"
                         class="text-sm"
-                    >No characters yet. Create one in Story bible → Characters.</p>
+                    >No characters yet. Create one in the Characters tab.</p>
                     <template
                         x-for="character in characters"
                         :key="character.id"

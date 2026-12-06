@@ -19,7 +19,7 @@ export function studioAutosave(initialRevision, options = {}) {
                 window.dispatchEvent(new CustomEvent('vsg-story-revision', { detail: { revision } })),
             );
             if (options.tabs) {
-                const allowed = ['page', 'story', 'visuals', 'inventory', 'audio', 'video'];
+                const allowed = ['page', 'story', 'visuals', 'inventory', 'characters', 'audio', 'video'];
                 const current = new URL(window.location.href).searchParams.get('tab');
                 this.tab = allowed.includes(current) ? current : 'page';
                 const sync = (tab) => {
@@ -98,7 +98,11 @@ export function studioAutosave(initialRevision, options = {}) {
             });
         },
         async switchTab(next) {
-            if (next === this.tab || !['page','story','visuals','inventory','audio','video'].includes(next)) return;
+            if (
+                next === this.tab ||
+                !['page', 'story', 'visuals', 'inventory', 'characters', 'audio', 'video'].includes(next)
+            )
+                return;
             if (!(await this.flush())) return;
             const url = new URL(window.location.href);
             url.searchParams.set('tab', next);
@@ -142,6 +146,8 @@ export function studioAutosave(initialRevision, options = {}) {
             this.timer = setTimeout(() => this.flush(), 400);
         },
         async flush() {
+            if (typeof window !== 'undefined' && window.vsgCharacters && !(await window.vsgCharacters.flush()))
+                return false;
             if (typeof window !== 'undefined' && window.vsgInventory && !(await window.vsgInventory.flush()))
                 return false;
             if (typeof window !== 'undefined' && window.vsgFlags && !(await window.vsgFlags.flush())) return false;
@@ -201,8 +207,12 @@ export function studioAutosave(initialRevision, options = {}) {
                                 detail: { text: result.unavailable_text, timeout: result.unavailable_timeout_ms },
                             }),
                         );
-                    if (result.dialog_settings) window.dispatchEvent(new CustomEvent('vsg-dialog-settings', {detail: result.dialog_settings}));
-                    if (result.ui_theme) window.dispatchEvent(new CustomEvent('vsg-ui-theme', {detail: result.ui_theme}));
+                    if (result.dialog_settings)
+                        window.dispatchEvent(
+                            new CustomEvent('vsg-dialog-settings', { detail: result.dialog_settings }),
+                        );
+                    if (result.ui_theme)
+                        window.dispatchEvent(new CustomEvent('vsg-ui-theme', { detail: result.ui_theme }));
                     if (result.cursor_tooltips)
                         window.dispatchEvent(
                             new CustomEvent('vsg-cursor-tooltips', { detail: result.cursor_tooltips }),

@@ -37,6 +37,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/stories/{story}/characters', [\App\Http\Controllers\CharacterController::class, 'save']);
     Route::put('/stories/{story}/characters/{character}', [\App\Http\Controllers\CharacterController::class, 'save']);
     Route::delete('/stories/{story}/characters/{character}', [\App\Http\Controllers\CharacterController::class, 'destroy']);
+    Route::post('/stories/{story}/characters/{character}/render', [\App\Http\Controllers\CharacterController::class, 'render'])->middleware('throttle:30,1,character-generation:');
     Route::post('/stories/{story}/characters/{character}/draft', [\App\Http\Controllers\CharacterController::class, 'draft']);
 
     Route::get('/stories/{story}/videos', [\App\Http\Controllers\VideoController::class, 'index'])->name('videos.index');

@@ -72,7 +72,7 @@ class StoryArchiveTest extends TestCase
             'hotspots' => [['target_page_id' => $page->id, 'sound_id' => $sound->id]]]]]]);
         $story->messages()->create(['role' => 'assistant', 'content' => 'Chat preserved', 'proposal' => ['page_id' => $page->id, 'asset_id' => $asset->id]]);
         $story->revisions()->create(['revision' => 1, 'reason' => 'Earlier', 'snapshot' => ['story' => ['cover_asset_id' => $asset->id], 'pages' => [['id' => $page->id, 'title' => 'Earlier arrival']]]]);
-        StoryCharacter::create(['id' => Str::uuid(), 'story_id' => $story->id, 'name' => 'Hero', 'views' => [['image_id' => $image->id, 'asset_id' => $asset->id]]]);
+        StoryCharacter::create(['id' => Str::uuid(), 'story_id' => $story->id, 'name' => 'Hero', 'views' => [['image_id' => $image->id, 'asset_id' => $asset->id]], 'original'=>['asset_id'=>$asset->id], 'sets'=>[['id'=>'winter','name'=>'Winter','modifier'=>'Red coat','views'=>[['key'=>'front','label'=>'Front','group'=>'Turnaround','prompt'=>'Front view','image_id'=>$image->id]]]]]);
         $path = $this->archive($story);
         $zip = new ZipArchive;
         $zip->open($path);
@@ -108,6 +108,8 @@ class StoryArchiveTest extends TestCase
         $this->assertSame('Chat preserved', $copy->messages()->first()->content);
         $this->assertSame($newPage->id, $copy->revisions()->first()->snapshot['pages'][0]['id']);
         $this->assertSame($newImage->id, StoryCharacter::where('story_id', $copy->id)->first()->views[0]['image_id']);
+        $this->assertSame($newAsset->id, StoryCharacter::where('story_id', $copy->id)->first()->original['asset_id']);
+        $this->assertSame($newImage->id, StoryCharacter::where('story_id', $copy->id)->first()->sets[0]['views'][0]['image_id']);
         $importedLog = LlmRequest::where('story_id', $copy->id)->first();
         $this->assertSame('imported', $importedLog->funding);
         $this->assertSame(123, $importedLog->cost);

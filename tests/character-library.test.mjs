@@ -1,7 +1,105 @@
+import { sceneEditor } from '../resources/js/scene-editor.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { characterLibrary } from '../resources/js/character-library.js';
-import { sceneEditor } from '../resources/js/scene-editor.js';
+
+function library() {
+    const state = characterLibrary({ pageId: 5 });
+    state.defaultPrompt = 'Original character prompt';
+    state.defaultModifier = 'Original outfit';
+    state.presets = Array.from({ length: 25 }, (_, i) => ({
+        key: 'view_' + i,
+        label: 'View ' + i,
+        group: i < 5 ? 'Turnaround' : i < 7 ? 'Portraits' : i < 13 ? 'Expressions' : 'Actions',
+        prompt: 'Default pose prompt',
+    }));
+    return state;
+}
+
+test('single-set characters open directly, multiple sets open the chooser', async () => {
+    const state = library();
+    const one = { id: 'one', name: 'Mira', sets: [{ id: 'default', views: [] }] };
+    await state.openCharacter(one);
+    assert.equal(state.setId, 'default');
+    const many = {
+        id: 'many',
+        name: 'Mira',
+        sets: [
+            { id: 'winter', views: [] },
+            { id: 'summer', views: [] },
+        ],
+    };
+    await state.openCharacter(many);
+    assert.equal(state.setId, null);
+    await state.chooseSet(many.sets[1]);
+    assert.equal(state.currentSet.id, 'summer');
+});
+
+test('new characters and appearance sets start with editable independent presets and no renders selected', async () => {
+    const state = library();
+    await state.createCharacter();
+    assert.equal(state.draft.sets.length, 1);
+    assert.equal(state.currentSet.views.length, 25);
+    assert.equal(state.draft.description, 'Original character prompt');
+    assert.deepEqual(state.selected, []);
+    state.currentSet.views[0].prompt = 'Edited';
+    const another = state.makeSet('Winter');
+    assert.equal(another.views[0].prompt, 'Default pose prompt');
+    assert.ok(another.views.every((v) => !v.image_id && !v.asset_id));
+    state.addPose();
+    assert.equal(state.currentSet.views[25].label, 'Additional pose 1');
+    assert.equal(state.currentSet.views[25].group, 'Additional');
+});
+
+test('saving strips resolved view metadata but retains prompts and job associations', async () => {
+    const state = library();
+    await state.createCharacter();
+    state.draft.original = { image_id: 7, asset_id: 9, url: '/image', status: 'ready' };
+    Object.assign(state.currentSet.views[0], { image_id: 8, asset_id: 10, url: '/image2', status: 'ready' });
+    let payload;
+    state.request = async (path, method, body) => {
+        payload = body;
+        return { id: 'new', revision: 1 };
+    };
+    state.load = async () => {};
+    assert.equal(await state.save(), true);
+    assert.deepEqual(payload.original, { image_id: 7 });
+    assert.equal(payload.sets[0].views[0].image_id, 8);
+    assert.equal(payload.sets[0].views[0].url, undefined);
+    assert.equal(payload.sets[0].views[0].asset_id, undefined);
+    assert.equal(payload.sets[0].views[0].prompt, 'Default pose prompt');
+});
+
+test('render selected submits only chosen views and blocks poses without original', async () => {
+    const state = library();
+    await state.createCharacter();
+    state.model = 'model';
+    state.models = [{ id: 'model', imageEndpoints: [{}] }];
+    assert.equal(await state.render(state.currentSet.views[0]), false);
+    assert.match(state.error, /original character image first/);
+    const submitted = [];
+    state.render = async (view, batch) => {
+        submitted.push(view.key);
+        assert.equal(batch, true);
+        return true;
+    };
+    state.selected = ['view_1', 'view_8'];
+    await state.renderSelected();
+    assert.deepEqual(submitted, ['view_1', 'view_8']);
+    assert.deepEqual(state.selected, []);
+    assert.equal(state.batchRendering, false);
+});
+
+test('failed saves prevent navigating away from edited prompts', async () => {
+    const state = library();
+    await state.createCharacter();
+    state.save = async () => false;
+    const original = state.draft;
+    await state.overview();
+    assert.equal(state.draft, original);
+    await state.openCharacter({ id: 'another', sets: [{ id: 'set' }] });
+    assert.equal(state.draft, original);
+});
 
 test('character view selection uses the image draft references and keeps other selections', () => {
     const editor = sceneEditor({});
@@ -14,43 +112,16 @@ test('character view selection uses the image draft references and keeps other s
     assert.ok(editor.references.includes('1'));
 });
 
-test('editing and cancelling a character does not mutate the saved profile', () => {
-    const library = characterLibrary({});
-    library.$refs = { characterDialog: { showModal() {} } };
-    const character = { id: 'mira', name: 'Mira', views: [{ asset_id: 1, label: 'Front' }] };
-    library.edit(character);
-    library.draft.views[0].label = 'Profile';
-    library.draft.name = 'Someone else';
-    assert.equal(character.name, 'Mira');
-    assert.equal(character.views[0].label, 'Front');
-});
-
-test('saving views sends only persistent fields and retains selected images', async () => {
-    const library = characterLibrary({});
-    library.draft = {
+test('editing a set keeps the saved character and preset definitions unchanged', async () => {
+    const state = library();
+    const character = {
         id: 'mira',
-        revision: 1,
         name: 'Mira',
-        description: 'Braid',
-        views: [{ label: 'Profile', asset_id: 7, image_id: 10, url: '/7', status: 'ready' }],
+        sets: [{ id: 'set', views: [{ key: 'front', label: 'Front', prompt: 'Original' }] }],
     };
-    library.load = async () => {};
-    library.$refs = { characterDialog: { close() {} } };
-    library.request = async (path, method, body) => {
-        assert.equal(path, '/mira');
-        assert.equal(method, 'PUT');
-        assert.deepEqual(body.views, [{ label: 'Profile', asset_id: 7, image_id: 10 }]);
-        return { id: 'mira', revision: 2 };
-    };
-    assert.equal(await library.save(), true);
-    assert.equal(library.draft.revision, 2);
-});
-
-test('duplicate reference views are not added twice', () => {
-    const library = characterLibrary({});
-    library.draft = { views: [] };
-    const asset = { id: 1, name: 'Front', url: '/1' };
-    library.addView(asset);
-    library.addView(asset);
-    assert.equal(library.draft.views.length, 1);
+    await state.openCharacter(character);
+    state.currentSet.views[0].prompt = 'Changed';
+    state.draft.name = 'Someone else';
+    assert.equal(character.name, 'Mira');
+    assert.equal(character.sets[0].views[0].prompt, 'Original');
 });
