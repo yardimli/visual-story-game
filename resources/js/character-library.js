@@ -20,6 +20,8 @@ export function characterLibrary(options) {
         error: '',
         notice: '',
         uploadProgress: '',
+        speechModels: [],
+        speechError: '',
         models: [],
         model: '',
         settings: {},
@@ -51,6 +53,7 @@ export function characterLibrary(options) {
             window.vsgCharacters = this;
             this.model = rememberedModel('vsg-image-model', options.model || '');
             await this.load();
+            this.loadSpeechModels();
             try {
                 this.models = (await imageCatalog()).models;
             } catch (error) {
@@ -80,12 +83,28 @@ export function characterLibrary(options) {
             window.removeEventListener('beforeunload', this.beforeUnload);
             if (window.vsgCharacters === this) delete window.vsgCharacters;
         },
+        async loadSpeechModels() {
+            if (!options.speechUrl) return;
+            this.speechError = '';
+            try {
+                this.speechModels = (await this.request(options.speechUrl)).models;
+            } catch (error) {
+                this.speechError = error.message;
+            }
+        },
+        get speechVoices() {
+            return this.speechModels.find((m) => m.id === this.draft?.speech_model)?.supported_voices || [];
+        },
+        changeSpeechModel() {
+            this.draft.speech_voice = this.speechVoices[0] || '';
+            this.dirty = true;
+        },
         changeModel() {
             rememberModel('vsg-image-model', this.model);
             this.settings = {};
         },
         async request(path = '', method = 'GET', body) {
-            const response = await fetch(options.url + path, {
+            const response = await fetch(path === options.speechUrl ? path : options.url + path, {
                 method,
                 headers: {
                     Accept: 'application/json',
@@ -133,6 +152,8 @@ export function characterLibrary(options) {
             this.draft = {
                 name: 'New character',
                 full_name: '',
+                speech_model: '',
+                speech_voice: '',
                 description: this.defaultPrompt,
                 original: {},
                 sets: [this.makeSet('Default')],
@@ -219,6 +240,8 @@ export function characterLibrary(options) {
                         revision: this.draft.revision,
                         name: this.draft.name,
                         full_name: this.draft.full_name || null,
+                        speech_model: this.draft.speech_model || null,
+                        speech_voice: this.draft.speech_model ? this.draft.speech_voice : null,
                         description: this.draft.description,
                         original: original.image_id
                             ? { image_id: original.image_id }

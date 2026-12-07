@@ -125,3 +125,48 @@ test('editing a set keeps the saved character and preset definitions unchanged',
     assert.equal(character.name, 'Mira');
     assert.equal(character.sets[0].views[0].prompt, 'Original');
 });
+
+test('character speech model changes choose a compatible voice and can return to story defaults', async () => {
+    const state = library();
+    await state.createCharacter();
+    state.speechModels = [{ id: 'model-a', supported_voices: ['voice-a', 'voice-b'] }];
+    state.draft.speech_model = 'model-a';
+    state.changeSpeechModel();
+    assert.equal(state.draft.speech_voice, 'voice-a');
+    let payload;
+    state.request = async (path, method, body) => {
+        payload = body;
+        return { id: 'new', revision: 1 };
+    };
+    state.load = async () => {};
+    await state.save();
+    assert.equal(payload.speech_model, 'model-a');
+    assert.equal(payload.speech_voice, 'voice-a');
+    state.draft.speech_model = '';
+    state.changeSpeechModel();
+    await state.save();
+    assert.equal(payload.speech_model, null);
+    assert.equal(payload.speech_voice, null);
+});
+
+test('dialogue audio uses speaker defaults and otherwise inherits story voice settings', async () => {
+    const editor = sceneEditor({});
+    editor.characters = [{ id: 'mira', speech_model: 'character-model', speech_voice: 'character-voice' }];
+    editor.audioSettings = { voices: { scene: { model: 'story-model', voice: 'story-voice', instructions: 'Calm' } } };
+    let args;
+    globalThis.window = {
+        vsgSpeech: {
+            open: (...values) => {
+                args = values;
+            },
+        },
+    };
+    await editor.createDialogAudio({ character_id: 'mira', text: 'Hello' });
+    assert.deepEqual(args, [
+        'Hello',
+        'scene',
+        { model: 'character-model', voice: 'character-voice', instructions: 'Calm' },
+    ]);
+    await editor.createDialogAudio({ character_id: null, text: 'Welcome' });
+    assert.deepEqual(args, ['Welcome', 'scene', editor.audioSettings.voices.scene]);
+});

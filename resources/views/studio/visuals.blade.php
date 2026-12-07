@@ -727,6 +727,12 @@
                                                 rows="3"
                                             ></textarea>
                                         </label>
+                                        <button
+                                            type="button"
+                                            class="btn-secondary"
+                                            @click="createDialogAudio(frame)"
+                                            :disabled="!frame.text?.trim()"
+                                        >Create audio</button>
                                         <label class="field">Audio<select
                                                 x-model.number="frame.sound_id"
                                                 @change="changed()"

@@ -28,6 +28,25 @@ class CharacterSetsTest extends TestCase
     private function create($s,$data=null) { $r=$this->postJson(route('characters.index',$s),$data??$this->data())->assertCreated();return StoryCharacter::findOrFail($r->json('id')); }
     private function render($s,$p,$c,$key,$revision=null) {return $this->postJson(route('characters.index',$s).'/'.$c->id.'/render',['revision'=>$revision??$c->fresh()->revision,'page_id'=>$p->id,'set_id'=>'winter','view_key'=>$key,'model'=>'test/image','settings'=>[],'request_key'=>(string)Str::uuid()]);}
 
+    public function test_character_speech_defaults_round_trip_and_apply_to_dialog_audio_drafts(): void {
+        [$s,$p]=$this->project();$data=$this->data();
+        $data['speech_model']=\App\Services\SpeechCatalog::MODELS[1];$data['speech_voice']='Mira voice';
+        $c=$this->create($s,$data);
+        $this->getJson(route('characters.index',$s))->assertOk()->assertJsonPath('characters.0.speech_model',$data['speech_model'])->assertJsonPath('characters.0.speech_voice','Mira voice');
+        $p->update(['visual_document'=>['visuals'=>[['name'=>'Conversation','dialog_frames'=>[['character_id'=>$c->id,'text'=>'Hello from Mira.']]]]]]);
+        $drafts=app(\App\Services\AudioDrafts::class);
+        $item=collect($drafts->missing($s))->firstWhere('source_text','Hello from Mira.');
+        $job=$drafts->save($s,$item);
+        $this->assertSame($data['speech_model'],$job->model);$this->assertSame('Mira voice',$job->settings['voice']);
+        $data['revision']=$c->revision;$data['speech_model']='invalid';
+        $this->putJson(route('characters.index',$s).'/'.$c->id,$data)->assertUnprocessable();
+        $data['speech_model']=null;$data['speech_voice']=null;
+        $this->putJson(route('characters.index',$s).'/'.$c->id,$data)->assertOk();
+        $this->assertNull($c->fresh()->speech_model);
+        $legacy=app(\App\Services\CharacterProfiles::class)->save($s,['revision'=>0,'name'=>'Ren','views'=>[],'speech_model'=>\App\Services\SpeechCatalog::MODELS[0],'speech_voice'=>'Ren voice']);
+        $this->assertSame('Ren voice',$legacy->speech_voice);
+    }
+
     public function test_character_name_and_full_name_round_trip_without_overwriting_legacy_names(): void {
         [$s,$p]=$this->project();$data=$this->data();$data['full_name']='Mira Dawn';$c=$this->create($s,$data);
         $this->getJson(route('characters.index',$s))->assertOk()->assertJsonPath('characters.0.name','Mira')->assertJsonPath('characters.0.full_name','Mira Dawn');

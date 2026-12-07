@@ -27,7 +27,7 @@ class CharacterLibrary
             ]);
         };
         return $characters->map(function($character)use($definitions,$resolve){
-            $data=$character->only(['id','name','full_name','description','revision']);
+            $data=$character->only(['id','name','full_name','speech_model','speech_voice','description','revision']);
             $data['original']=$resolve($character->original??(($character->views??[])[0]??[]));
             $data['sets']=array_map(function($set)use($resolve){$set['views']=array_map($resolve,$set['views']);return $set;},$definitions->definitions($character));
             if($character->sets===null)$data['views']=array_map($resolve,$character->views??[]);

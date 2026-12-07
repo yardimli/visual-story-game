@@ -1393,6 +1393,15 @@ export function sceneEditor(options) {
                 });
                 this.changed();
             },
+            createDialogAudio(frame) {
+                const character = this.characters.find((c) => c.id === frame.character_id);
+                const preset = { ...(this.audioSettings.voices?.scene || {}) };
+                if (character?.speech_model) {
+                    preset.model = character.speech_model;
+                    preset.voice = character.speech_voice;
+                }
+                return window.vsgSpeech?.open(frame.text, 'scene', preset);
+            },
             dialogCharacterChanged(frame) {
                 frame.asset_id =
                     this.characters.find((c) => c.id === frame.character_id)?.views?.find((v) => v.asset_id)

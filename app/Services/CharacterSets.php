@@ -64,6 +64,7 @@ class CharacterSets
         $asset=['nullable','integer',Rule::exists('assets','id')->where('story_id',$story->id)->where(fn($query)=>$query->where('mime','like','image/%'))->whereNull('archived_at')];
         $image=['nullable','integer',Rule::exists('image_generations','id')->where('story_id',$story->id)];
         $rules=[
+            'speech_model'=>['sometimes','nullable',Rule::in(SpeechCatalog::MODELS)], 'speech_voice'=>'sometimes|nullable|required_with:speech_model|string|max:200',
             'revision'=>'required|integer|min:0','name'=>'required|string|max:160','full_name'=>'sometimes|nullable|string|max:255','description'=>'required|string|max:5000',
             'original'=>'nullable|array:asset_id,image_id','original.asset_id'=>$asset,'original.image_id'=>$image,
             'sets'=>'required|array|min:1|max:20','sets.*'=>'array:id,name,modifier,views',

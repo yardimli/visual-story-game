@@ -1,5 +1,5 @@
 <section
-    x-data="characterLibrary(@js(['url' => route('characters.index', $story), 'uploadUrl' => route('assets.store', $story), 'pageId' => $page->id, 'model' => $story->image_model]))"
+    x-data="characterLibrary(@js(['url' => route('characters.index', $story), 'speechUrl' => url('/stories/' . $story->id . '/audio/voices'), 'uploadUrl' => route('assets.store', $story), 'pageId' => $page->id, 'model' => $story->image_model]))"
     class="space-y-5"
     @input.stop="dirty=true"
     @change.stop
@@ -160,6 +160,52 @@
                                 maxlength="255"
                                 placeholder="Optional; falls back to name"
                             ></label>
+                        <fieldset class="space-y-3 rounded-xl border p-3">
+                            <legend class="px-1 text-sm font-semibold">Default dialogue voice</legend>
+                            <label class="field">Speech model<select
+                                    x-model="draft.speech_model"
+                                    @change="changeSpeechModel()"
+                                >
+                                    <option value="">Use story default</option>
+                                    <template
+                                        x-for="speechModel in speechModels"
+                                        :key="speechModel.id"
+                                    >
+                                        <option
+                                            :value="speechModel.id"
+                                            x-text="speechModel.name || speechModel.id"
+                                        ></option>
+                                    </template>
+                                </select></label>
+                            <label
+                                class="field"
+                                x-show="draft.speech_model"
+                            >Voice<select
+                                    x-model="draft.speech_voice"
+                                    @change="dirty=true"
+                                    :disabled="!speechVoices.length"
+                                >
+                                    <template
+                                        x-for="voice in speechVoices"
+                                        :key="voice"
+                                    >
+                                        <option
+                                            :value="voice"
+                                            x-text="voice"
+                                        ></option>
+                                    </template>
+                                </select></label>
+                            <p class="text-xs text-stone-500">Used when creating this character's dialogue audio. You
+                                can change it before generating.</p>
+                            <p
+                                x-show="speechError"
+                                class="text-xs text-red-600"
+                            ><span x-text="speechError"></span> <button
+                                    type="button"
+                                    class="underline"
+                                    @click="loadSpeechModels()"
+                                >Retry loading voices</button></p>
+                        </fieldset>
                         <label class="field">Main character prompt
                             <textarea
                                 x-model="draft.description"
