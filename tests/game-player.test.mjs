@@ -1023,3 +1023,16 @@ test('background video counts full plays, respects mute and falls back to the sc
     p.introVideo={id:'intro'};await p.playBackgroundVideo(el);assert.ok(pauses>1);
     p.introVideo=null;p.stopBackgroundVideo();assert.equal(p.backgroundVideo,null);
 });
+
+
+test('Test scenes selects the current scene and falls back only when selection is not playable', () => {
+    const e=sceneEditor({});
+    e.editorPageId=2;
+    e.document={visuals:[{id:'first',kind:'scene',name:'First'},{id:'current',kind:'scene',name:'Current'},{id:'object',kind:'object'}]};
+    e.previewPages=[{id:1,title:'Other',visuals:[{id:'earlier',kind:'scene',name:'Earlier'}]},{id:2,title:'Current page',visuals:[]}];
+    e.flagDefinitions=[];
+    let opened=0;e.$refs={previewInventoryDialog:{showModal:()=>opened++}};
+    e.selected='current';e.preparePreview();assert.equal(e.previewStartKey,'2:current');
+    e.selected='object';e.preparePreview();assert.equal(e.previewStartKey,'2:first');
+    assert.equal(opened,2);
+});

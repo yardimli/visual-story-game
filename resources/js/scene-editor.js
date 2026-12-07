@@ -2478,8 +2478,9 @@ export function sceneEditor(options) {
                     notify('Add a scene before testing scenes.', 'error');
                     return;
                 }
+                const destinations = this.pageSceneDestinations.filter((d) => d.pageId === this.editorPageId);
                 this.previewStartKey =
-                    this.pageSceneDestinations.find((d) => d.pageId === this.editorPageId)?.key || '';
+                    destinations.find((d) => d.sceneId === this.selected)?.key || destinations[0]?.key || '';
                 this.previewInventorySelection = [];
                 this.previewFlags = this.flagDefinitions.filter((f) => f.initial).map((f) => f.key);
                 this.$refs.previewInventoryDialog.showModal();

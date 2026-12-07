@@ -136,7 +136,7 @@ export function studioAutosave(initialRevision, options = {}) {
                     url.searchParams.set('tab', 'visuals');
                     url.searchParams.set('test', '1');
                     url.searchParams.set('page', this.activePageId);
-                    url.searchParams.delete('visual');
+                    if (this.activePageId !== options.pageId) url.searchParams.delete('visual');
                     window.location.assign(url.href);
                 }
             } else window.vsgSceneEditor?.preparePreview();
