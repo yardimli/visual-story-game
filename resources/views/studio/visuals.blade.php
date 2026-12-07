@@ -454,13 +454,13 @@
                                 ></button></div>
                         </div>
                         <div class="space-y-3">
-                            <div class="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-4"><label
-                                    class="field min-w-0">Visual name<input
+                            <div class="scene-settings-grid">
+                                <label class="field scene-inline-field">Visual name<input
                                         x-model="visual.name"
                                         @input="changed()"
                                         maxlength="160"
                                     ></label>
-                                <div class="field min-w-0"><span>Selected image</span><button
+                                <div class="field scene-inline-field"><span>Selected image</span><button
                                         type="button"
                                         class="btn-secondary min-w-0 justify-start gap-3"
                                         @click="openVisualImagePicker()"
@@ -469,69 +469,12 @@
                                             x-show="asset(visual.asset_id)"
                                             :src="$thumbnail(asset(visual.asset_id)?.url)"
                                             alt=""
-                                            class="h-9 w-12 shrink-0 rounded object-contain"
+                                            class="h-6 w-9 shrink-0 rounded object-contain"
                                         ><span
                                             class="truncate"
                                             x-text="asset(visual.asset_id)?.name || 'Choose image'"
                                         ></span></button></div>
-                                <div class="field min-w-0"><span>Scene intro video</span>
-                                    <button
-                                        type="button"
-                                        class="btn-secondary min-w-0 justify-between"
-                                        aria-haspopup="dialog"
-                                        @click="openIntroVideoPicker()"
-                                    >
-                                        <span
-                                            class="truncate"
-                                            x-text="introVideos.find(v=>v.id===visual.intro_video_id)?.name || (visual.intro_video_id ? 'Selected video' : 'No intro video')"
-                                        ></span><span aria-hidden="true">▾</span>
-                                    </button>
-                                    <label class="inline-flex w-fit items-center gap-2 text-xs font-normal"><input
-                                            type="checkbox"
-                                            :checked="visual.intro_video_muted === true"
-                                            @change="visual.intro_video_muted=$event.target.checked;changed()"
-                                        >Mute video audio</label>
-                                    <label class="inline-flex w-fit items-center gap-2 text-xs font-normal"><input
-                                            type="checkbox"
-                                            :checked="visual.intro_video_repeat === true"
-                                            @change="visual.intro_video_repeat=$event.target.checked;changed()"
-                                        >Play video each time the scene loads</label>
-                                    <label class="inline-flex w-fit items-center gap-2 text-xs font-normal"><input
-                                            type="checkbox"
-                                            :checked="visual.intro_video_pause_music === true"
-                                            @change="visual.intro_video_pause_music=$event.target.checked;changed()"
-                                        >Pause game music while video is playing</label>
-                                </div>
-                                <div class="field min-w-0"><span>Scene background video</span>
-                                    <label class="inline-flex items-center gap-2 text-xs font-normal"><input
-                                            type="checkbox"
-                                            :checked="visual.background_video_enabled === true"
-                                            @change="visual.background_video_enabled=$event.target.checked;visual.background_video_loops ??= 99;changed()"
-                                        >Loop video in the background</label>
-                                    <button
-                                        type="button"
-                                        class="btn-secondary"
-                                        @click="openIntroVideoPicker(null,true)"
-                                        :disabled="!visual.background_video_enabled"
-                                        x-text="introVideos.find(v=>v.id===visual.background_video_id)?.name || 'Choose background video'"
-                                    ></button>
-                                    <label class="inline-flex items-center gap-2 text-xs font-normal"><input
-                                            type="checkbox"
-                                            :checked="visual.background_video_muted === true"
-                                            @change="visual.background_video_muted=$event.target.checked;changed()"
-                                            :disabled="!visual.background_video_enabled"
-                                        >Mute background video audio</label>
-                                    <label class="field">Loop count<input
-                                            type="number"
-                                            min="1"
-                                            max="99"
-                                            step="1"
-                                            :value="visual.background_video_loops ?? 99"
-                                            @input="visual.background_video_loops=Number($event.target.value);changed()"
-                                            :disabled="!visual.background_video_enabled"
-                                        ></label>
-                                    <small>The scene image appears after this many full plays.</small>
-                                </div><label class="field min-w-0">Scene entry sound<div
+                                <label class="field scene-inline-field">Scene entry sound<div
                                         class="audio-select-row"
                                         x-data="audioPreview('scenes')"
                                         x-effect="setSound(audioSounds.find(s=>s.id===Number(visual.sound_id)))"
@@ -578,71 +521,130 @@
                                                 aria-hidden="true"
                                             ></span></button>
                                     </div></label>
-                            </div>
-                            <div class="grid min-w-0 grid-cols-1 items-end gap-3 lg:grid-cols-3"><label
-                                    class="field min-w-0"
-                                >Scene music<select
-                                        :value="visual.music_mode || 'keep'"
-                                        @change="visual.music_mode=$event.target.value;changed()"
+                                <div class="scene-settings-cell">
+                                    <h4 class="text-sm font-semibold">Scene intro video</h4>
+                                    <button
+                                        type="button"
+                                        class="btn-secondary min-w-0 justify-between"
+                                        aria-haspopup="dialog"
+                                        @click="openIntroVideoPicker()"
                                     >
-                                        <option value="keep">Keep playing (if any)</option>
-                                        <option value="replace">Change music track</option>
-                                        <option value="stop">Stop music</option>
-                                    </select></label>
-                                <div
-                                    x-show="visual.music_mode==='replace'"
-                                    class="flex min-w-0 flex-wrap items-end gap-3 lg:col-span-2"
-                                ><label class="field min-w-0 flex-1 basis-64">Music track<div
-                                            class="audio-select-row"
-                                            x-data="audioPreview('music')"
-                                            x-effect="setSound(audioSounds.find(s=>s.id===Number(visual.music_id)))"
-                                            @vsg-audio-preview-stop.window="stop()"
-                                            @vsg-audio-categories.window="categories=$event.detail"
-                                        ><select
-                                                class="audio-category-select"
-                                                aria-label="Audio category"
-                                                x-model="category"
-                                            >
-                                                <option value="">All categories</option><template
-                                                    x-for="(name,key) in categories"
-                                                    :key="key"
+                                        <span
+                                            class="truncate"
+                                            x-text="introVideos.find(v=>v.id===visual.intro_video_id)?.name || (visual.intro_video_id ? 'Selected video' : 'No intro video')"
+                                        ></span><span aria-hidden="true">▾</span>
+                                    </button>
+                                    <label class="inline-flex w-fit items-center gap-2 text-xs font-normal"><input
+                                            type="checkbox"
+                                            :checked="visual.intro_video_muted === true"
+                                            @change="visual.intro_video_muted=$event.target.checked;changed()"
+                                        >Mute video audio</label>
+                                    <label class="inline-flex w-fit items-center gap-2 text-xs font-normal"><input
+                                            type="checkbox"
+                                            :checked="visual.intro_video_repeat === true"
+                                            @change="visual.intro_video_repeat=$event.target.checked;changed()"
+                                        >Replay on entry</label>
+                                    <label class="inline-flex w-fit items-center gap-2 text-xs font-normal"><input
+                                            type="checkbox"
+                                            :checked="visual.intro_video_pause_music === true"
+                                            @change="visual.intro_video_pause_music=$event.target.checked;changed()"
+                                        >Pause music during video</label>
+                                </div>
+                                <div class="scene-settings-cell">
+                                    <h4 class="text-sm font-semibold">Scene background video</h4>
+                                    <label class="inline-flex items-center gap-2 text-xs font-normal"><input
+                                            type="checkbox"
+                                            :checked="visual.background_video_enabled === true"
+                                            @change="visual.background_video_enabled=$event.target.checked;visual.background_video_loops ??= 99;changed()"
+                                        >Enable loop</label>
+                                    <button
+                                        type="button"
+                                        class="btn-secondary"
+                                        @click="openIntroVideoPicker(null,true)"
+                                        :disabled="!visual.background_video_enabled"
+                                        x-text="introVideos.find(v=>v.id===visual.background_video_id)?.name || 'Choose background video'"
+                                    ></button>
+                                    <label class="inline-flex items-center gap-2 text-xs font-normal"><input
+                                            type="checkbox"
+                                            :checked="visual.background_video_muted === true"
+                                            @change="visual.background_video_muted=$event.target.checked;changed()"
+                                            :disabled="!visual.background_video_enabled"
+                                        >Mute video audio</label>
+                                    <label class="field scene-inline-field scene-loop-count">Loop count<input
+                                            type="number"
+                                            min="1"
+                                            max="99"
+                                            step="1"
+                                            :value="visual.background_video_loops ?? 99"
+                                            @input="visual.background_video_loops=Number($event.target.value);changed()"
+                                            :disabled="!visual.background_video_enabled"
+                                        ></label>
+
+                                </div>
+                                <div class="scene-settings-cell space-y-2"><label
+                                        class="field scene-inline-field">Scene music<select
+                                            :value="visual.music_mode || 'keep'"
+                                            @change="visual.music_mode=$event.target.value;changed()"
+                                        >
+                                            <option value="keep">Keep playing (if any)</option>
+                                            <option value="replace">Change music track</option>
+                                            <option value="stop">Stop music</option>
+                                        </select></label>
+                                    <div
+                                        x-show="visual.music_mode==='replace'"
+                                        class="flex min-w-0 flex-wrap items-center gap-2"
+                                    ><label class="field scene-inline-field min-w-0 w-full">Music track<div
+                                                class="audio-select-row"
+                                                x-data="audioPreview('music')"
+                                                x-effect="setSound(audioSounds.find(s=>s.id===Number(visual.music_id)))"
+                                                @vsg-audio-preview-stop.window="stop()"
+                                                @vsg-audio-categories.window="categories=$event.detail"
+                                            ><select
+                                                    class="audio-category-select"
+                                                    aria-label="Audio category"
+                                                    x-model="category"
                                                 >
-                                                    <option
-                                                        :value="key"
-                                                        x-text="name"
-                                                    ></option>
-                                                </template>
-                                            </select>
-                                            <div class="min-w-0 flex-1"><select
-                                                    :value="visual.music_id || ''"
-                                                    @change="visual.music_id=$event.target.value?Number($event.target.value):null;changed()"
-                                                >
-                                                    <option value="">Choose music</option><template
-                                                        x-for="s in audioSounds.filter(s=>!category||(s.category||'effects')===category||Number(s.id)===Number(sound?.id))"
-                                                        :key="s.id"
+                                                    <option value="">All categories</option><template
+                                                        x-for="(name,key) in categories"
+                                                        :key="key"
                                                     >
                                                         <option
-                                                            :value="s.id"
-                                                            x-text="s.name"
+                                                            :value="key"
+                                                            x-text="name"
                                                         ></option>
                                                     </template>
-                                                </select></div><button
-                                                type="button"
-                                                class="btn-secondary audio-preview-button"
-                                                :disabled="!sound?.url"
-                                                :aria-label="playing ? 'Stop audio preview' : 'Play selected audio'"
-                                                :title="previewTitle"
-                                                :aria-pressed="playing"
-                                                @click="$busy($el, async () => (toggle()))"
-                                            ><span
-                                                    x-text="playing?'\u25A0':'\u25B6'"
-                                                    aria-hidden="true"
-                                                ></span></button>
-                                        </div></label><label class="area-checkbox"><input
-                                            type="checkbox"
-                                            :checked="!!visual.music_loop"
-                                            @change="visual.music_loop=$event.target.checked;changed()"
-                                        ><span>Loop music</span></label></div>
+                                                </select>
+                                                <div class="min-w-0 flex-1"><select
+                                                        :value="visual.music_id || ''"
+                                                        @change="visual.music_id=$event.target.value?Number($event.target.value):null;changed()"
+                                                    >
+                                                        <option value="">Choose music</option><template
+                                                            x-for="s in audioSounds.filter(s=>!category||(s.category||'effects')===category||Number(s.id)===Number(sound?.id))"
+                                                            :key="s.id"
+                                                        >
+                                                            <option
+                                                                :value="s.id"
+                                                                x-text="s.name"
+                                                            ></option>
+                                                        </template>
+                                                    </select></div><button
+                                                    type="button"
+                                                    class="btn-secondary audio-preview-button"
+                                                    :disabled="!sound?.url"
+                                                    :aria-label="playing ? 'Stop audio preview' : 'Play selected audio'"
+                                                    :title="previewTitle"
+                                                    :aria-pressed="playing"
+                                                    @click="$busy($el, async () => (toggle()))"
+                                                ><span
+                                                        x-text="playing?'\u25A0':'\u25B6'"
+                                                        aria-hidden="true"
+                                                    ></span></button>
+                                            </div></label><label class="area-checkbox"><input
+                                                type="checkbox"
+                                                :checked="!!visual.music_loop"
+                                                @change="visual.music_loop=$event.target.checked;changed()"
+                                            ><span>Loop music</span></label></div>
+                                </div>
                             </div>
                             <section
                                 x-show="visual.scene_type==='dialog'"
@@ -825,7 +827,7 @@
                                         :for="'scene-description-' + visual.id"
                                     >Description</label>
                                     <div class="flex flex-wrap items-center gap-4">
-                                        <label class="field">Description placement<select
+                                        <label class="field scene-inline-field">Placement<select
                                                 :value="visual.description_position || 'top'"
                                                 @change="visual.description_position=$event.target.value;changed()"
                                             >
@@ -836,7 +838,7 @@
                                                 <option value="bottom_left">Bottom left</option>
                                                 <option value="bottom_right">Bottom right</option>
                                             </select></label>
-                                        <label class="field">Description width<select
+                                        <label class="field scene-inline-field">Width<select
                                                 :value="visual.description_width ?? 80"
                                                 @change="visual.description_width=Number($event.target.value);changed()"
                                             >
@@ -879,8 +881,8 @@
                                 class="text-xs text-stone-500"
                             >Automatic advance is disabled while this scene has click areas.</p>
                             <template x-if="visual.auto_advance?.enabled">
-                                <div class="space-y-3">
-                                    <label class="field">Destination scene<select
+                                <div class="scene-advance-settings">
+                                    <label class="field scene-inline-field">Destination scene<select
                                             :value="visual.auto_advance.target_page_id + ':' + visual.auto_advance
                                                 .target_scene_id"
                                             @change="setAutoAdvanceDestination($event.target.value)"
@@ -895,7 +897,7 @@
                                                 ></option>
                                             </template>
                                         </select></label>
-                                    <label class="field">Delay before switching (seconds)<input
+                                    <label class="field scene-inline-field scene-advance-delay">Delay (seconds)<input
                                             type="number"
                                             min="0"
                                             max="3600"
@@ -903,8 +905,8 @@
                                             x-model.number="visual.auto_advance.delay_seconds"
                                             @input="changed()"
                                         ></label>
-                                    <p class="text-xs text-stone-500">The same delay applies when the player
-                                        fast-forwards the narration.</p>
+                                    <p class="text-xs text-stone-500 scene-advance-note">The same delay applies after
+                                        fast-forwarding.</p>
                                 </div>
                             </template>
                         </fieldset>

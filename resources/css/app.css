@@ -2446,3 +2446,24 @@ html.paper .object-preview-dialog.inventory-inspection-dialog {
 .dialog-name-above .dialog-scene-text { padding-top: max(20px, var(--ui-dialog-padding-top, 20px)); }
 
 .scene-background-video { z-index: 2; pointer-events: none; }
+
+/* Compact scene settings: two rows of three columns on wide editor panels. */
+.scene-settings-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.field.scene-inline-field { display: flex; flex-direction: row; align-items: center; gap: .5rem; min-width: 0; }
+.scene-inline-field > input:not([type=checkbox]), .scene-inline-field > select,
+.scene-inline-field > button, .scene-inline-field > .audio-select-row { flex: 1; min-width: 0; width: 0; }
+.scene-inline-field > span { flex-shrink: 0; }
+.scene-settings-cell { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; min-width: 0; }
+.scene-settings-cell > h4, .scene-settings-cell > button { width: 100%; min-width: 0; }
+.scene-settings-cell > button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scene-loop-count { width: 10rem; }
+.scene-settings-grid .audio-select-row { grid-template-columns: minmax(0, 5rem) minmax(0, 1fr) 2.4rem; gap: .3rem; }
+.scene-advance-settings { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.25rem; }
+.scene-advance-settings > label:first-child { flex: 1; min-width: 15rem; }
+.scene-advance-delay { width: 12rem; }
+.scene-advance-note { width: 100%; }
+@media (max-width: 1100px) { .scene-settings-grid { grid-template-columns: 1fr; } }
+
+.scene-inline-field > select { min-width: 7rem; }
+.scene-inline-field > input:not([type=checkbox]) { min-width: 4rem; }
+.scene-settings-cell > .scene-inline-field:not(.scene-loop-count) { width: 100%; }
