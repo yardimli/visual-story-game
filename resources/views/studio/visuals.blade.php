@@ -720,19 +720,34 @@
                                                 class="h-24 w-24 rounded object-cover object-top"
                                             ></template>
                                         <label class="field">Dialog text
-                                            <textarea
-                                                x-model="frame.text"
-                                                @input="changed()"
-                                                maxlength="5000"
-                                                rows="3"
-                                            ></textarea>
+                                            <div class="speech-field">
+                                                <textarea
+                                                    x-model="frame.text"
+                                                    @input="changed()"
+                                                    maxlength="5000"
+                                                    rows="3"
+                                                ></textarea>
+                                                <div class="speech-field-buttons">
+                                                    <button
+                                                        type="button"
+                                                        class="btn-secondary !p-2 !text-xs"
+                                                        title="Generate speech"
+                                                        aria-label="Generate speech"
+                                                        @click="createDialogAudio(frame)"
+                                                        :disabled="!frame.text?.trim()"
+                                                    >&#9835;</button>
+                                                    <button
+                                                        type="button"
+                                                        class="btn-secondary !p-2 !text-xs"
+                                                        title="Listen"
+                                                        aria-label="Listen"
+                                                        disabled
+                                                        x-effect="window.vsgSpeech?.updateListenButton($el, frame.text)"
+                                                        @click="window.vsgSpeech?.listen(frame.text)"
+                                                    >&#9654;</button>
+                                                </div>
+                                            </div>
                                         </label>
-                                        <button
-                                            type="button"
-                                            class="btn-secondary"
-                                            @click="createDialogAudio(frame)"
-                                            :disabled="!frame.text?.trim()"
-                                        >Create audio</button>
                                         <label class="field">Audio<select
                                                 x-model.number="frame.sound_id"
                                                 @change="changed()"
