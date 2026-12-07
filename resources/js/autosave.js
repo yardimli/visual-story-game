@@ -60,7 +60,9 @@ export function studioAutosave(initialRevision, options = {}) {
                         window.vsgInventory?.dirty ||
                         window.vsgInventory?.saving ||
                         window.vsgFlags?.dirty ||
-                        window.vsgFlags?.saving
+                        window.vsgFlags?.saving ||
+                        window.vsgCharacters?.dirty ||
+                        window.vsgCharacters?.saving
                     )
                 )
                     return;
@@ -146,6 +148,8 @@ export function studioAutosave(initialRevision, options = {}) {
             this.timer = setTimeout(() => this.flush(), 400);
         },
         async flush() {
+            if (typeof window !== 'undefined' && window.vsgCharacters && !(await window.vsgCharacters.flush()))
+                return false;
             if (typeof window !== 'undefined' && window.vsgCharacters && !(await window.vsgCharacters.flush()))
                 return false;
             if (typeof window !== 'undefined' && window.vsgInventory && !(await window.vsgInventory.flush()))

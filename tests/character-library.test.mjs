@@ -35,13 +35,12 @@ test('single-set characters open directly, multiple sets open the chooser', asyn
     assert.equal(state.currentSet.id, 'summer');
 });
 
-test('new characters and appearance sets start with editable independent presets and no renders selected', async () => {
+test('new characters and appearance sets start with editable independent presets without rendering', async () => {
     const state = library();
     await state.createCharacter();
     assert.equal(state.draft.sets.length, 1);
     assert.equal(state.currentSet.views.length, 25);
     assert.equal(state.draft.description, 'Original character prompt');
-    assert.deepEqual(state.selected, []);
     state.currentSet.views[0].prompt = 'Edited';
     const another = state.makeSet('Winter');
     assert.equal(another.views[0].prompt, 'Default pose prompt');
@@ -70,24 +69,27 @@ test('saving strips resolved view metadata but retains prompts and job associati
     assert.equal(payload.sets[0].views[0].prompt, 'Default pose prompt');
 });
 
-test('render selected submits only chosen views and blocks poses without original', async () => {
+test('individual rendering submits only the requested pose and requires an original', async () => {
     const state = library();
     await state.createCharacter();
     state.model = 'model';
     state.models = [{ id: 'model', imageEndpoints: [{}] }];
     assert.equal(await state.render(state.currentSet.views[0]), false);
     assert.match(state.error, /original character image first/);
+    state.draft.id = 'character';
+    state.draft.original = { asset_id: 7 };
+    state.dirty = false;
     const submitted = [];
-    state.render = async (view, batch) => {
-        submitted.push(view.key);
-        assert.equal(batch, true);
-        return true;
+    state.request = async (path, method, body) => {
+        submitted.push({ path, body });
+        return {};
     };
-    state.selected = ['view_1', 'view_8'];
-    await state.renderSelected();
-    assert.deepEqual(submitted, ['view_1', 'view_8']);
-    assert.deepEqual(state.selected, []);
-    assert.equal(state.batchRendering, false);
+    state.load = async () => {};
+    assert.equal(await state.render(state.currentSet.views[1]), true);
+    assert.equal(submitted.length, 1);
+    assert.equal(submitted[0].path, '/character/render');
+    assert.equal(submitted[0].body.view_key, 'view_1');
+    assert.equal(state.busy, false);
 });
 
 test('failed saves prevent navigating away from edited prompts', async () => {
@@ -205,7 +207,7 @@ test('character input changes debounce into an automatic save without rendering'
     assert.equal(writes.length, 1);
     assert.equal(writes[0].full_name, 'Ingrid Vale');
     assert.equal(state.dirty, false);
-    assert.equal(state.notice, 'All changes saved.');
+    assert.equal(state.saving, false);
 });
 
 test('edits during a character save are retained and saved with the returned revision', async () => {
@@ -249,4 +251,44 @@ test('failed autosave keeps character edits available for retry', async () => {
     state.load = async () => {};
     assert.equal(await state.save(), true);
     assert.equal(state.dirty, false);
+});
+
+test('character and set selection survive refresh and preserve other URL parameters', async (t) => {
+    const previous = globalThis.window;
+    t.after(() => {
+        globalThis.window = previous;
+    });
+    globalThis.window = {
+        location: { href: 'https://example.test/story?tab=characters&page=7' },
+        history: {
+            replaceState(a, b, url) {
+                window.location.href = String(url);
+            },
+        },
+    };
+    const state = library();
+    const character = {
+        id: 'mira',
+        name: 'Mira',
+        sets: [
+            { id: 'summer', views: [] },
+            { id: 'winter', views: [] },
+        ],
+    };
+    await state.openCharacter(character);
+    assert.equal(new URL(window.location.href).searchParams.get('character'), 'mira');
+    await state.chooseSet(character.sets[1]);
+    const restored = library();
+    restored.characters = [character];
+    restored.restoreSelection();
+    assert.equal(restored.draft.id, 'mira');
+    assert.equal(restored.setId, 'winter');
+    assert.equal(new URL(window.location.href).searchParams.get('page'), '7');
+    await restored.showSets();
+    const chooser = library();
+    chooser.characters = [character];
+    chooser.restoreSelection();
+    assert.equal(chooser.setId, null);
+    await chooser.overview();
+    assert.equal(new URL(window.location.href).searchParams.has('character'), false);
 });

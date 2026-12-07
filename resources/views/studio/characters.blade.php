@@ -14,7 +14,7 @@
                 type="button"
                 class="btn-secondary"
                 @click="load()"
-                :disabled="loading || busy || dirty || batchRendering"
+                :disabled="loading || busy || dirty"
             >Refresh</button>
             <button
                 type="button"
@@ -28,14 +28,14 @@
                 class="btn-primary"
                 x-show="draft"
                 @click="newSet()"
-                :disabled="busy || batchRendering || draft?.sets.length >= 20"
+                :disabled="busy || draft?.sets.length >= 20"
             >Create new set</button>
             <button
                 type="button"
                 class="btn-secondary"
                 x-show="draft"
                 @click="save()"
-                :disabled="busy || !dirty || batchRendering"
+                :disabled="busy || !dirty"
                 x-text="busy?'Working…':'Save character'"
             ></button>
         </div>
@@ -45,17 +45,6 @@
         x-text="error"
         role="alert"
         class="text-sm text-red-600"
-    ></p>
-    <p
-        x-show="notice"
-        x-text="notice"
-        role="status"
-        class="text-sm text-emerald-700"
-    ></p>
-    <p
-        x-show="dirty"
-        class="text-xs text-amber-700"
-        x-text="saving ? 'Saving…' : error ? 'Changes not saved. Fix the error or click Save character to retry.' : 'Changes will save automatically…'"
     ></p>
     <div
         x-show="!draft"
@@ -108,13 +97,13 @@
                     type="button"
                     class="underline"
                     @click="overview()"
-                    :disabled="busy || batchRendering"
+                    :disabled="busy"
                 >All characters</button><span>/</span>
                 <button
                     type="button"
                     class="underline"
                     @click="showSets()"
-                    :disabled="busy || batchRendering"
+                    :disabled="busy"
                     x-text="draft.name"
                 ></button>
                 <span
@@ -124,7 +113,7 @@
             </nav>
             <fieldset
                 x-show="currentSet"
-                :disabled="(busy && !saving) || batchRendering"
+                :disabled="(busy && !saving)"
                 class="space-y-4 rounded-xl border p-4"
             >
                 <legend class="px-2 font-semibold">Original character</legend>
@@ -216,42 +205,6 @@
                         </label>
                         <p class="text-xs text-stone-500">This prompt draws the original. Other references combine it
                             with the original image, the appearance-set modifier and the pose or expression prompt.</p>
-                        <div class="flex flex-wrap gap-2">
-                            <button
-                                type="button"
-                                class="btn-primary"
-                                @click="render()"
-                                :disabled="pending(draft.original) || !model || !endpoints.length"
-                                x-text="pending(draft.original)?'Rendering…':draft.original?.status==='failed'?'Retry original':draft.original?.url?'Render new original':'Render original'"
-                            ></button>
-                            <button
-                                type="button"
-                                class="btn-secondary"
-                                @click="assetSearch='';$refs.assetDialog.showModal()"
-                                :disabled="pending(draft.original)"
-                            >Choose original image</button>
-                            <button
-                                type="button"
-                                class="btn-secondary"
-                                @click="$refs.originalUpload.click()"
-                                :disabled="pending(draft.original)"
-                            >Upload original</button>
-                            <input
-                                x-ref="originalUpload"
-                                type="file"
-                                class="hidden"
-                                accept="image/png,image/jpeg,image/webp"
-                                @change="uploadOriginal($event.target)"
-                            >
-                        </div>
-                        <p
-                            role="status"
-                            x-show="uploadProgress"
-                            class="flex items-center gap-2 text-xs"
-                        ><span
-                                x-show="busy"
-                                class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-stone-400 border-t-transparent"
-                            ></span><span x-text="uploadProgress"></span></p>
                     </div>
                 </div>
                 <div class="flex flex-wrap items-end gap-3">
@@ -330,7 +283,7 @@
                     >
                         <h3 class="font-serif text-xl">Appearance set and additional poses</h3>
                         <fieldset
-                            :disabled="(busy && !saving) || batchRendering"
+                            :disabled="(busy && !saving)"
                             class="space-y-3 rounded-xl border p-4"
                         >
                             <label class="field">Set name<input
@@ -355,7 +308,7 @@
                                 type="button"
                                 class="btn-primary"
                                 @click="addPose(); $refs.poseDialog.close()"
-                                :disabled="busy || batchRendering || currentSet.views.length >= 96"
+                                :disabled="busy || currentSet.views.length >= 96"
                             >Add pose or expression</button>
                             <button
                                 type="button"
@@ -364,22 +317,68 @@
                             >Done</button>
                         </div>
                     </dialog>
+                    <dialog
+                        x-ref="originalDialog"
+                        class="w-full max-w-lg space-y-4 rounded-xl bg-white p-6 text-stone-900 dark:bg-stone-900 dark:text-stone-100"
+                    >
+                        <header class="flex items-center justify-between gap-3">
+                            <h3 class="font-serif text-xl">Original character image</h3><button
+                                type="button"
+                                class="btn-secondary"
+                                @click="$refs.originalDialog.close()"
+                            >Close</button>
+                        </header>
+                        <div class="flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                class="btn-primary"
+                                @click="render()"
+                                :disabled="pending(draft.original) || !model || !endpoints.length"
+                                x-text="pending(draft.original)?'Rendering…':draft.original?.status==='failed'?'Retry original':'Render'"
+                            ></button>
+                            <button
+                                type="button"
+                                class="btn-secondary"
+                                @click="assetSearch='';$refs.assetDialog.showModal()"
+                                :disabled="pending(draft.original)"
+                            >Choose original image</button>
+                            <button
+                                type="button"
+                                class="btn-secondary"
+                                @click="$refs.originalUpload.click()"
+                                :disabled="pending(draft.original)"
+                            >Upload original</button>
+                            <input
+                                x-ref="originalUpload"
+                                type="file"
+                                class="hidden"
+                                accept="image/png,image/jpeg,image/webp"
+                                @change="uploadOriginal($event.target)"
+                            >
+                        </div>
+                        <p
+                            role="status"
+                            x-show="uploadProgress"
+                            class="flex items-center gap-2 text-xs"
+                        ><span
+                                x-show="busy"
+                                class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-stone-400 border-t-transparent"
+                            ></span><span x-text="uploadProgress"></span></p>
+                    </dialog>
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <h3 class="font-serif text-xl">Reference images</h3>
                         <div class="flex gap-2"><button
                                 type="button"
                                 class="btn-secondary"
                                 @click="$refs.poseDialog.showModal()"
-                                :disabled="busy || batchRendering"
+                                :disabled="busy"
                             >Add pose or expression</button>
                             <button
                                 type="button"
-                                class="btn-primary"
-                                @click="renderSelected()"
-                                :disabled="busy || batchRendering || !selected.length || !draft.original?.asset_id || !model || !
-                                    endpoints.length"
-                                x-text="batchRendering?'Queueing selected…':'Render selected ('+selected.length+')'"
-                            ></button>
+                                class="btn-secondary"
+                                @click="$refs.originalDialog.showModal()"
+                                :disabled="busy"
+                            >Render original</button>
                         </div>
                     </div>
                     <p
@@ -403,12 +402,10 @@
                                     :key="view.key"
                                 >
                                     <article class="flex flex-col gap-3 rounded-xl border p-4">
-                                        <label class="flex items-center gap-2 font-semibold"><input
-                                                type="checkbox"
-                                                x-model="selected"
-                                                :value="view.key"
-                                                :disabled="(busy && !saving) || batchRendering || pending(view)"
-                                            ><span x-text="view.label"></span></label>
+                                        <h5
+                                            class="font-semibold"
+                                            x-text="view.label"
+                                        ></h5>
                                         <button
                                             type="button"
                                             x-show="view.url"
@@ -431,14 +428,14 @@
                                         <label class="field">Reference name<input
                                                 x-model="view.label"
                                                 maxlength="160"
-                                                :disabled="(busy && !saving) || batchRendering || pending(view)"
+                                                :disabled="(busy && !saving) || pending(view)"
                                             ></label>
                                         <label class="field">Pose / expression prompt
                                             <textarea
                                                 x-model="view.prompt"
                                                 rows="4"
                                                 maxlength="2000"
-                                                :disabled="(busy && !saving) || batchRendering || pending(view)"
+                                                :disabled="(busy && !saving) || pending(view)"
                                             ></textarea>
                                         </label>
                                         <p
@@ -450,7 +447,7 @@
                                                 type="button"
                                                 class="btn-secondary"
                                                 @click="render(view)"
-                                                :disabled="busy || batchRendering || pending(view) || !draft.original?.asset_id ||
+                                                :disabled="busy || pending(view) || !draft.original?.asset_id ||
                                                     !model || !endpoints.length"
                                                 x-text="pending(view)?'Rendering…':view.status==='failed'?'Retry':view.url?'Render new version':'Render'"
                                             ></button><a
@@ -470,7 +467,7 @@
                 class="text-sm text-red-600 underline"
                 @click="remove()"
                 x-show="draft.id"
-                :disabled="busy || batchRendering"
+                :disabled="busy"
             >Delete character</button>
         </div>
     </template>

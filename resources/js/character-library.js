@@ -15,7 +15,6 @@ export function characterLibrary(options) {
         draft: null,
         setId: null,
         busy: false,
-        batchRendering: false,
         loading: false,
         dirty: false,
         saving: false,
@@ -23,14 +22,12 @@ export function characterLibrary(options) {
         autosaveTimer: null,
         disposed: false,
         error: '',
-        notice: '',
         uploadProgress: '',
         speechModels: [],
         speechError: '',
         models: [],
         model: '',
         settings: {},
-        selected: [],
         groups: ['Turnaround', 'Portraits', 'Expressions', 'Actions', 'Additional'],
         newSetName: '',
         newSetModifier: '',
@@ -58,6 +55,7 @@ export function characterLibrary(options) {
             window.vsgCharacters = this;
             this.model = rememberedModel('vsg-image-model', options.model || '');
             await this.load();
+            this.restoreSelection();
             this.loadSpeechModels();
             try {
                 this.models = (await imageCatalog()).models;
@@ -90,6 +88,37 @@ export function characterLibrary(options) {
             window.removeEventListener('beforeunload', this.beforeUnload);
             if (window.vsgCharacters === this) delete window.vsgCharacters;
         },
+        syncSelection() {
+            if (!globalThis.window?.location?.href || !window.history?.replaceState) return;
+            const url = new URL(window.location.href);
+            if (this.draft?.id) {
+                url.searchParams.set('character', this.draft.id);
+                url.searchParams.set('character_set', this.setId || 'all');
+            } else {
+                url.searchParams.delete('character');
+                url.searchParams.delete('character_set');
+            }
+            window.history.replaceState(null, '', url);
+        },
+        restoreSelection() {
+            if (!globalThis.window?.location?.href) return;
+            const params = new URL(window.location.href).searchParams;
+            const character = this.characters.find((c) => c.id === params.get('character'));
+            if (!character) {
+                this.syncSelection();
+                return;
+            }
+            this.draft = clone(character);
+            const set = character.sets.find((s) => s.id === params.get('character_set'));
+            this.setId =
+                set?.id ||
+                (params.get('character_set') === 'all'
+                    ? null
+                    : character.sets.length === 1
+                      ? character.sets[0].id
+                      : null);
+            this.syncSelection();
+        },
         changed(event = null) {
             // Search, render settings and new-set dialog fields are not saved character fields.
             if (
@@ -102,14 +131,13 @@ export function characterLibrary(options) {
             if (!this.draft) return;
             this.editVersion++;
             this.dirty = true;
-            this.notice = '';
             this.scheduleSave();
         },
         scheduleSave() {
             clearTimeout(this.autosaveTimer);
             if (this.disposed) return;
             this.autosaveTimer = setTimeout(async () => {
-                if (this.busy || this.batchRendering) {
+                if (this.busy) {
                     this.scheduleSave();
                     return;
                 }
@@ -193,36 +221,33 @@ export function characterLibrary(options) {
                 revision: 0,
             };
             this.setId = this.draft.sets[0].id;
-            this.selected = [];
             this.dirty = true;
             this.error = '';
-            this.notice = '';
         },
         async openCharacter(character) {
             if (!(await this.flush())) return;
             this.draft = clone(character);
             this.setId = character.sets.length === 1 ? character.sets[0].id : null;
-            this.selected = [];
             this.error = '';
-            this.notice = '';
+            this.syncSelection();
         },
         async overview() {
             if (await this.flush()) {
                 this.draft = null;
                 this.setId = null;
-                this.selected = [];
+                this.syncSelection();
             }
         },
         async chooseSet(set) {
             if (await this.flush()) {
                 this.setId = set.id;
-                this.selected = [];
+                this.syncSelection();
             }
         },
         async showSets() {
             if (await this.flush()) {
                 this.setId = null;
-                this.selected = [];
+                this.syncSelection();
             }
         },
         newSet() {
@@ -235,7 +260,6 @@ export function characterLibrary(options) {
             const set = this.makeSet(this.newSetName.trim(), this.newSetModifier.trim());
             this.draft.sets.push(set);
             this.setId = set.id;
-            this.selected = [];
             this.dirty = true;
             this.$refs.setDialog.close();
             await this.save();
@@ -249,7 +273,7 @@ export function characterLibrary(options) {
                 group: 'Additional',
                 prompt: 'Full-body walking pose, natural stride, hands and feet visible. Preserve this appearance set and the character identity. One character, plain light-grey background, soft even lighting, no text or collage.',
             });
-            this.dirty = true;
+            this.changed();
         },
         cleanView(view) {
             const result = {};
@@ -305,9 +329,9 @@ export function characterLibrary(options) {
                     },
                 );
                 Object.assign(this.draft, { id: data.id, revision: data.revision });
+                this.syncSelection();
                 this.dirty = this.editVersion !== version;
                 if (!this.dirty) await this.load();
-                this.notice = this.dirty ? '' : 'All changes saved.';
                 if (this.dirty) this.scheduleSave();
                 return true;
             } catch (error) {
@@ -319,11 +343,11 @@ export function characterLibrary(options) {
             }
         },
         async flush() {
-            if ((this.busy && !this.saving) || this.batchRendering) return false;
+            if (this.busy && !this.saving) return false;
             return this.save();
         },
-        async render(view = null, batch = false) {
-            if (this.busy || this.loading || (this.batchRendering && !batch)) return false;
+        async render(view = null) {
+            if (this.busy || this.loading) return false;
             if (!this.model || !this.endpoints.length) {
                 this.error = 'Choose an available image model first.';
                 return false;
@@ -336,7 +360,6 @@ export function characterLibrary(options) {
             if (!(await this.save())) return false;
             this.busy = true;
             this.error = '';
-            this.notice = '';
             try {
                 await this.request('/' + this.draft.id + '/render', 'POST', {
                     revision: this.draft.revision,
@@ -348,7 +371,6 @@ export function characterLibrary(options) {
                     request_key: crypto.randomUUID(),
                 });
                 await this.load();
-                this.notice = (view?.label || 'Original') + ' queued for rendering.';
                 return true;
             } catch (error) {
                 this.error = error.message;
@@ -356,21 +378,6 @@ export function characterLibrary(options) {
                 return false;
             } finally {
                 this.busy = false;
-            }
-        },
-        async renderSelected() {
-            if (this.busy || this.batchRendering || !this.selected.length) return;
-            const keys = [...this.selected];
-            this.batchRendering = true;
-            try {
-                for (const key of keys) {
-                    const view = this.currentSet.views.find((v) => v.key === key);
-                    if (!view || this.pending(view)) continue;
-                    if (!(await this.render(view, true))) break;
-                    this.selected = this.selected.filter((item) => item !== key);
-                }
-            } finally {
-                this.batchRendering = false;
             }
         },
         async chooseOriginal(asset) {
@@ -419,6 +426,7 @@ export function characterLibrary(options) {
                 this.draft = null;
                 this.dirty = false;
                 this.setId = null;
+                this.syncSelection();
                 await this.load();
             } catch (error) {
                 this.error = error.message;
