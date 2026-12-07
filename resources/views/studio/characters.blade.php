@@ -73,7 +73,7 @@
                     x-show="character.thumbnail"
                     :src="character.thumbnail ? $thumbnail(character.thumbnail) : ''"
                     :alt="character.name"
-                    class="aspect-square w-full object-contain"
+                    class="aspect-square w-full object-cover object-top hover:object-contain"
                     loading="lazy"
                 >
                 <div
@@ -127,7 +127,7 @@
                 class="space-y-4 rounded-xl border p-4"
             >
                 <legend class="px-2 font-semibold">Original character</legend>
-                <div class="grid gap-4 md:grid-cols-[180px_1fr]">
+                <div class="grid gap-4 md:grid-cols-[240px_1fr]">
                     <div class="space-y-2">
                         <button
                             type="button"
@@ -137,7 +137,7 @@
                         ><img
                                 :src="draft.original?.url ? $thumbnail(draft.original.url) : ''"
                                 :alt="draft.name"
-                                class="aspect-square w-full rounded-lg object-contain"
+                                class="h-auto w-full rounded-lg"
                             ></button>
                         <div
                             x-show="!draft.original?.url"
@@ -253,7 +253,7 @@
                             x-show="set.views.some(v=>v.url)"
                             :src="set.views.find(v => v.url)?.url ? $thumbnail(set.views.find(v => v.url).url) : ''"
                             :alt="set.name"
-                            class="h-40 w-full object-contain"
+                            class="h-40 w-full object-cover object-top hover:object-contain"
                         >
                         <h3
                             class="font-semibold"
@@ -271,32 +271,54 @@
             </div>
             <template x-if="currentSet">
                 <div class="space-y-5">
-                    <fieldset
-                        :disabled="busy || batchRendering"
-                        class="space-y-3 rounded-xl border p-4"
+
+                    <dialog
+                        x-ref="poseDialog"
+                        class="w-full max-w-lg space-y-4 rounded-xl bg-white p-6 text-stone-900 dark:bg-stone-900 dark:text-stone-100"
                     >
-                        <label class="field">Set name<input
-                                x-model="currentSet.name"
-                                maxlength="160"
-                            ></label>
-                        <label class="field">Appearance-set modifier
-                            <textarea
-                                x-model="currentSet.modifier"
-                                maxlength="2000"
-                                rows="3"
-                            ></textarea>
-                        </label>
-                        <p class="text-xs text-stone-500">Describe this set's age, clothing, hairstyle or accessories.
-                            These changes override conflicting details in the main prompt. The original image remains
-                            the shared identity reference.</p>
-                    </fieldset>
+                        <h3 class="font-serif text-xl">Appearance set and additional poses</h3>
+                        <fieldset
+                            :disabled="busy || batchRendering"
+                            class="space-y-3 rounded-xl border p-4"
+                        >
+                            <label class="field">Set name<input
+                                    x-model="currentSet.name"
+                                    maxlength="160"
+                                ></label>
+                            <label class="field">Appearance-set modifier
+                                <textarea
+                                    x-model="currentSet.modifier"
+                                    maxlength="2000"
+                                    rows="3"
+                                ></textarea>
+                            </label>
+                            <p class="text-xs text-stone-500">Describe this set's age, clothing, hairstyle or
+                                accessories.
+                                These changes override conflicting details in the main prompt. The original image
+                                remains
+                                the shared identity reference.</p>
+                        </fieldset>
+                        <div class="flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                class="btn-primary"
+                                @click="addPose(); $refs.poseDialog.close()"
+                                :disabled="busy || batchRendering || currentSet.views.length >= 96"
+                            >Add pose or expression</button>
+                            <button
+                                type="button"
+                                class="btn-secondary"
+                                @click="$refs.poseDialog.close()"
+                            >Done</button>
+                        </div>
+                    </dialog>
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <h3 class="font-serif text-xl">Reference images</h3>
                         <div class="flex gap-2"><button
                                 type="button"
                                 class="btn-secondary"
-                                @click="addPose()"
-                                :disabled="busy || batchRendering || currentSet.views.length >= 64"
+                                @click="$refs.poseDialog.showModal()"
+                                :disabled="busy || batchRendering"
                             >Add pose or expression</button>
                             <button
                                 type="button"
@@ -342,7 +364,7 @@
                                         ><img
                                                 :src="view.url ? $thumbnail(view.url) : ''"
                                                 :alt="view.label"
-                                                class="h-48 w-full rounded object-contain"
+                                                class="h-48 w-full rounded object-cover object-top hover:object-contain"
                                                 loading="lazy"
                                             ></button>
                                         <div
@@ -418,7 +440,8 @@
                 @input.stop
             ></textarea>
         </label>
-        <p class="mt-3 text-sm">Includes 5 turnaround views, 2 portraits, 6 expressions, and 12 action poses. No images will be rendered
+        <p class="mt-3 text-sm">Includes 5 turnaround views, 2 portraits, 6 expressions, and 12 action poses. No images
+            will be rendered
             yet.</p>
         <div class="mt-4 flex gap-2"><button
                 type="button"

@@ -2,7 +2,8 @@ import { sendChatWithContextConfirmation } from './chat-context';
 import { installEditorImageLoading } from './editor-image-loading';
 import { runButtonAction } from './button-loading';
 
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => installEditorImageLoading(), { once: true });
+if (document.readyState === 'loading')
+    document.addEventListener('DOMContentLoaded', () => installEditorImageLoading(), { once: true });
 else installEditorImageLoading();
 import { characterLibrary } from './character-library.js';
 import { guiThemePreview } from './gui-theme.js';
@@ -33,9 +34,13 @@ import { proposalTargets, displayMessage } from './companion-proposals';
 import { selectableModels, rememberedModel, rememberModel, modelLabel, imagePriceLabel } from './model-preferences';
 
 window.Alpine = Alpine;
-Alpine.magic('busy', () => (button, action) => runButtonAction(button, action).catch((error) => {
-    notify(error?.message || 'The action could not be completed. Please try again.', 'error');
-}));
+Alpine.magic(
+    'busy',
+    () => (button, action) =>
+        runButtonAction(button, action).catch((error) => {
+            notify(error?.message || 'The action could not be completed. Please try again.', 'error');
+        }),
+);
 Alpine.magic('thumbnail', () => (url) => {
     if (!url || url.startsWith('data:') || url.startsWith('blob:')) return url;
     const image = new URL(url, window.location.origin);
@@ -297,7 +302,7 @@ Alpine.data('creativeCompanion', (options) => ({
     contextConfirmation: null,
     confirmLargeContext(bytes) {
         this.contextBytes = bytes;
-        return new Promise(resolve => {
+        return new Promise((resolve) => {
             this.contextConfirmation = resolve;
             this.$refs.contextDialog.showModal();
         });
@@ -323,7 +328,18 @@ Alpine.data('creativeCompanion', (options) => ({
             sentDraftKey = this.draftKey(),
             attachmentIds = this.chatImageIds.map(Number);
         let streamingIndex = null;
+        let accepted = false;
+        const optimisticMessage = {
+            id: 'local:' + crypto.randomUUID(),
+            role: 'user',
+            content: message,
+            created_at: new Date().toISOString(),
+        };
         this.savePrompt();
+        this.messages.push(optimisticMessage);
+        this.prompt = '';
+        this.$nextTick(() => window.dispatchEvent(new Event('textarea-refresh')));
+        this.scroll();
         try {
             if (window.vsgAutosave && !(await window.vsgAutosave.flush()))
                 throw new Error('Resolve unsaved changes before sending a message.');
@@ -358,7 +374,7 @@ Alpine.data('creativeCompanion', (options) => ({
                     form: this.draft(),
                 }),
             };
-            const response = await sendChatWithContextConfirmation(options.endpoint, requestOptions, async bytes => {
+            const response = await sendChatWithContextConfirmation(options.endpoint, requestOptions, async (bytes) => {
                 this.waitingForResponse = false;
                 const allow = await this.confirmLargeContext(bytes);
                 this.waitingForResponse = allow;
@@ -375,11 +391,15 @@ Alpine.data('creativeCompanion', (options) => ({
                         'Request failed.',
                 );
             }
+            accepted = true;
             if (response.headers.get('Content-Type')?.includes('text/event-stream')) {
-                this.messages.push(
-                    { role: 'user', content: message, created_at: new Date().toISOString() },
-                    { id: 'stream:' + crypto.randomUUID(), role: 'assistant', content: '', streaming: true, created_at: new Date().toISOString() },
-                );
+                this.messages.push({
+                    id: 'stream:' + crypto.randomUUID(),
+                    role: 'assistant',
+                    content: '',
+                    streaming: true,
+                    created_at: new Date().toISOString(),
+                });
                 streamingIndex = this.messages.length - 1;
                 this.waitingForResponse = false;
                 this.clearSentDraft(sentDraftKey, message);
@@ -400,7 +420,9 @@ Alpine.data('creativeCompanion', (options) => ({
             } else {
                 const data = await response.json();
                 data.message.autoReview = true;
-                this.messages.push(data.user_message || { role: 'user', content: message, created_at: new Date().toISOString() }, data.message);
+                const userIndex = this.messages.findIndex((item) => item.id === optimisticMessage.id);
+                if (data.user_message && userIndex >= 0) this.messages.splice(userIndex, 1, data.user_message);
+                this.messages.push(data.message);
                 this.remaining = data.remaining;
                 this.clearSentDraft(sentDraftKey, message);
             }
@@ -416,6 +438,11 @@ Alpine.data('creativeCompanion', (options) => ({
             }
             this.error = e.message || 'Connection interrupted. Check your allowance before trying again.';
         } finally {
+            if (!accepted) {
+                this.messages = this.messages.filter((item) => item.id !== optimisticMessage.id);
+                if (this.draftKey() === sentDraftKey && !this.prompt) this.prompt = message;
+                this.$nextTick(() => window.dispatchEvent(new Event('textarea-refresh')));
+            }
             this.requestInFlight = false;
             this.sending = false;
             this.waitingForResponse = false;
