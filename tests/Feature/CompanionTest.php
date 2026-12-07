@@ -167,6 +167,17 @@ class CompanionTest extends TestCase {
         $this->assertIsString(collect(LlmRequest::latest('id')->first()->request_content['messages'])->last()['content']);
         Http::assertSentCount(2);
     }
+    public function test_chat_can_propose_dialog_in_the_selected_scene_with_character_context():void {
+        $character=(string)Str::uuid();$visual=(string)Str::uuid();
+        $response='Proposed dialog. ```json '.json_encode(['changes'=>[['scope'=>'dialog','page_id'=>1,'visual_id'=>$visual,'fields'=>['frames'=>[['character_id'=>$character,'text'=>'Hello there.']]]]]]).' ```';
+        $u=$this->userAndProvider($response);$s=Story::create(['user_id'=>$u->id,'title'=>'Talk','premise'=>'Meeting']);
+        \App\Models\StoryCharacter::create(['id'=>$character,'story_id'=>$s->id,'name'=>'Mira','full_name'=>'Mira Dawn','views'=>[]]);
+        $p=$s->pages()->create(['id'=>1,'position'=>1,'title'=>'Meeting','visual_document'=>['visuals'=>[['id'=>$visual,'name'=>'Talk','kind'=>'scene','scene_type'=>'dialog','hotspots'=>[],'dialog_frames'=>[]]]]]);
+        $this->actingAs($u)->postJson(route('chat.store',$s),array_merge($this->payload(),['message'=>'Add a dialog line','page_id'=>$p->id,'visual_id'=>$visual,'active_tab'=>'visuals']))->assertOk()->assertJsonPath('message.proposal._review.items.0.scope','dialog')->assertJsonPath('message.proposal._review.items.0.preview_after.0.speaker','Mira');
+        Http::assertSent(fn($r)=>str_contains($r['messages'][0]['content'],'DIALOG SCENES:') && str_contains(json_encode($r['messages']),'Mira Dawn'));
+        $this->assertSame([],$p->fresh()->visual_document['visuals'][0]['dialog_frames']);
+    }
+
     private function userAndProvider(string $content): User {
         config(['story.openrouter_providers'=>['test','openai'], 'story.openrouter_key'=>'test-key']);
         Cache::put('openrouter.models',[['id'=>'test/model','name'=>'Test','context_length'=>100000,'architecture'=>['output_modalities'=>['text']],'pricing'=>['prompt'=>'0.000001','completion'=>'0.000002']]],600);

@@ -10,6 +10,7 @@ export function gamePlayer(game) {
             audioMuted: false,
             init() {
                 this.videos = game.videos || [];
+                this.characters = game.characters || [];
                 this.previewPages = game.pages;
                 this.editorPageId = game.start.pageId;
                 this.document = { visuals: game.pages.find((p) => p.id === this.editorPageId)?.visuals || [] };

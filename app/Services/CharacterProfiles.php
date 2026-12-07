@@ -8,7 +8,7 @@ use Illuminate\Validation\Rule;
 class CharacterProfiles {
     public function validate(Story $story, array $input): array {
         $data = validator($input, [
-            'revision' => 'required|integer|min:0', 'name' => 'required|string|max:160', 'description' => 'nullable|string|max:5000',
+            'revision' => 'required|integer|min:0', 'name' => 'required|string|max:160', 'full_name' => 'sometimes|nullable|string|max:255', 'description' => 'nullable|string|max:5000',
             'views' => 'present|array|max:16', 'views.*' => 'array:label,asset_id,image_id', 'views.*.label' => 'required|string|max:160',
             'views.*.asset_id' => ['nullable', 'integer', Rule::exists('assets', 'id')->where('story_id', $story->id)->where(fn ($query) => $query->where('mime', 'like', 'image/%'))->whereNull('archived_at')],
             'views.*.image_id' => ['nullable', 'integer', Rule::exists('image_generations', 'id')->where('story_id', $story->id)],

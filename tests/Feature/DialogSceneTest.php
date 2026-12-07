@@ -1,0 +1,49 @@
+<?php
+namespace Tests\Feature;
+use App\Models\{User,Story,StoryCharacter};
+use App\Services\AudioDrafts;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+class DialogSceneTest extends TestCase {
+ use RefreshDatabase;
+ private function setupDialog():array {
+  $u=User::factory()->create();$this->actingAs($u);
+  $s=Story::create(['user_id'=>$u->id,'title'=>'Dialog story','premise'=>'Talk']);
+  $p=$s->pages()->create(['position'=>1,'title'=>'Meeting']);
+  $a=$s->assets()->create(['name'=>'Smile','path'=>'smile.png','mime'=>'image/png','bytes'=>1,'role'=>'character']);
+  $c=StoryCharacter::create(['id'=>(string)Str::uuid(),'story_id'=>$s->id,'name'=>'Mira','description'=>'A traveller','views'=>[['label'=>'Smile','asset_id'=>$a->id]]]);
+  $frame=['id'=>(string)Str::uuid(),'character_id'=>$c->id,'asset_id'=>$a->id,'text'=>'We should follow the path.','sound_id'=>null];
+  $doc=['visuals'=>[['id'=>(string)Str::uuid(),'name'=>'Conversation','kind'=>'scene','scene_type'=>'dialog','asset_id'=>null,'prompt'=>'Forest','description'=>'Should not appear','hotspots'=>[],'dialog_frames'=>[$frame]]]];
+  return [$s,$p,$c,$a,$doc];
+ }
+ public function test_dialog_round_trips_with_references_audio_drafts_and_player():void {
+  [$s,$p,$c,$a,$doc]=$this->setupDialog();
+  $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertOk();
+  $this->getJson(route('visuals.show',[$s,$p]))->assertOk()->assertJsonPath('document.visuals.0.scene_type','dialog')->assertJsonPath('document.visuals.0.description','')->assertJsonPath('document.visuals.0.dialog_frames.0.character_id',$c->id);
+  $this->assertContains($doc['visuals'][0]['dialog_frames'][0]['text'],array_column(app(AudioDrafts::class)->missing($s->fresh()),'source_text'));
+  $this->get(route('stories.play',[$s,'page'=>$p->id]))->assertOk()->assertSee('dialog-scene-forward')->assertViewHas('game',fn($game)=>$game['characters'][0]['id']===$c->id && $game['pages'][0]['visuals'][0]['dialog_frames'][0]['asset_id']===$a->id);
+  $this->get(route('stories.edit',[$s,'page'=>$p->id,'tab'=>'visuals']))->assertOk()->assertSee('+ Dialog scene')->assertSee('Dialog frames');
+ }
+ public function test_dialog_rejects_foreign_character_image_and_audio():void {
+  [$s,$p,$c,$a,$doc]=$this->setupDialog();
+  foreach(['character_id'=>(string)Str::uuid(),'asset_id'=>999999,'sound_id'=>999999] as $field=>$value){
+   $bad=$doc;$bad['visuals'][0]['dialog_frames'][0][$field]=$value;
+   $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$bad])->assertUnprocessable();
+  }
+  $this->assertSame(1,$p->fresh()->visual_revision);
+ }
+ public function test_dialog_layout_round_trips_and_player_receives_full_names():void {
+  [$s,$p,$c,$a,$doc]=$this->setupDialog();$c->update(['full_name'=>'Mira Dawn']);
+  $layout=['name_format'=>'full_name','name_position'=>'label','portrait_position'=>'characters','characters'=>[['character_id'=>$c->id,'position'=>'right']]];
+  $doc['visuals'][0]['dialog_layout']=$layout;
+  $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertOk();
+  $this->assertSame($layout,$p->fresh()->visual_document['visuals'][0]['dialog_layout']);
+  $this->get(route('stories.play',[$s,'page'=>$p->id]))->assertOk()->assertViewHas('game',fn($game)=>$game['characters'][0]['full_name']==='Mira Dawn' && $game['pages'][0]['visuals'][0]['dialog_layout']===$layout);
+  $doc['visuals'][0]['dialog_layout']['characters'][0]['character_id']=(string)Str::uuid();
+  $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertUnprocessable();
+  $doc['visuals'][0]['dialog_layout']=$layout;$doc['visuals'][0]['dialog_layout']['portrait_position']='invalid';
+  $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertUnprocessable();
+ }
+
+}

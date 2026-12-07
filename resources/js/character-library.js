@@ -132,6 +132,7 @@ export function characterLibrary(options) {
             if (!(await this.flush())) return;
             this.draft = {
                 name: 'New character',
+                full_name: '',
                 description: this.defaultPrompt,
                 original: {},
                 sets: [this.makeSet('Default')],
@@ -217,6 +218,7 @@ export function characterLibrary(options) {
                     {
                         revision: this.draft.revision,
                         name: this.draft.name,
+                        full_name: this.draft.full_name || null,
                         description: this.draft.description,
                         original: original.image_id
                             ? { image_id: original.image_id }

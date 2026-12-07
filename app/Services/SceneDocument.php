@@ -25,8 +25,24 @@ class SceneDocument {
    foreach(['x','y','width','height'] as $axis)$stateRules[$path.'.'.$axis]='required_with:'.$path.'|numeric|min:'.(in_array($axis,['width','height'])?'0.005':'0').'|max:1';
   }
   $v=Validator::make($document,$stateRules+[
-   'visuals'=>'present|array|max:100', 'visuals.*'=>'array:id,name,kind,intro_video_id,intro_video_repeat,intro_video_pause_music,music_mode,music_id,music_loop,action_sound_id,sound_id,sound_volume,sound_loop,asset_id,prompt,video_prompt,hotspots,actions,description,description_position,skip_rules,dialog_background,dialog_border,dialog_footer',
+   'visuals'=>'present|array|max:100', 'visuals.*'=>'array:scene_type,dialog_frames,dialog_layout,id,name,kind,intro_video_id,intro_video_repeat,intro_video_pause_music,music_mode,music_id,music_loop,action_sound_id,sound_id,sound_volume,sound_loop,asset_id,prompt,video_prompt,hotspots,actions,description,description_position,skip_rules,dialog_background,dialog_border,dialog_footer',
    'visuals.*.id'=>'required|uuid|distinct','visuals.*.name'=>'required|string|max:160','visuals.*.kind'=>'required|in:scene,object',
+   'visuals.*.scene_type'=>'sometimes|in:normal,dialog',
+   'visuals.*.dialog_layout'=>'sometimes|array:name_format,name_position,portrait_position,characters',
+   'visuals.*.dialog_layout.name_format'=>'sometimes|in:name,full_name',
+   'visuals.*.dialog_layout.name_position'=>'sometimes|in:inside,label',
+   'visuals.*.dialog_layout.portrait_position'=>'sometimes|in:left,right,none,characters',
+   'visuals.*.dialog_layout.characters'=>'sometimes|array|max:200',
+   'visuals.*.dialog_layout.characters.*'=>'array:character_id,position',
+   'visuals.*.dialog_layout.characters.*.character_id'=>['required','uuid',\Illuminate\Validation\Rule::exists('story_characters','id')->where('story_id',$story->id)],
+   'visuals.*.dialog_layout.characters.*.position'=>'required|in:left,right,none',
+   'visuals.*.dialog_frames'=>'sometimes|array|max:200',
+   'visuals.*.dialog_frames.*'=>'array:id,character_id,asset_id,text,sound_id',
+   'visuals.*.dialog_frames.*.id'=>'required|uuid',
+   'visuals.*.dialog_frames.*.character_id'=>['nullable','uuid',\Illuminate\Validation\Rule::exists('story_characters','id')->where('story_id',$story->id)],
+   'visuals.*.dialog_frames.*.asset_id'=>['nullable','integer',\Illuminate\Validation\Rule::exists('assets','id')->where('story_id',$story->id)->where(fn($query)=>$query->where('mime','like','image/%'))],
+   'visuals.*.dialog_frames.*.text'=>'nullable|string|max:5000',
+   'visuals.*.dialog_frames.*.sound_id'=>['nullable','integer',\Illuminate\Validation\Rule::exists('story_sounds','id')->where('story_id',$story->id)],
    'visuals.*.description'=>'sometimes|nullable|string|max:3000','visuals.*.asset_id'=>'nullable|integer','visuals.*.video_prompt'=>'sometimes|nullable|string|max:5000','visuals.*.prompt'=>'nullable|string|max:10000','visuals.*.hotspots'=>'present|array|max:100',
    'visuals.*.dialog_background'=>['sometimes','regex:/^#[0-9a-fA-F]{6}$/'],
    'visuals.*.dialog_border'=>['sometimes','regex:/^#[0-9a-fA-F]{6}$/'],
@@ -112,6 +128,15 @@ class SceneDocument {
    'visuals.*.hotspots.*.choices.*.description_position'=>'sometimes|in:top,bottom,area_top,area_bottom',
   ])->validate();
   $v=$this->restoreListOrder($v,$document);
+  foreach($v['visuals'] as &$dialogVisual) {
+   if(($dialogVisual['scene_type']??'normal')==='dialog') {
+    if($dialogVisual['kind']!=='scene')$this->invalid('Only scenes can contain dialog.');
+    $dialogVisual['hotspots']=[];$dialogVisual['description']='';
+    $ids=array_column($dialogVisual['dialog_frames']??[],'id');
+    if(count($ids)!==count(array_unique($ids)))$this->invalid('Dialog frame IDs must be unique in a scene.');
+   }
+  }
+  unset($dialogVisual);
   foreach($v['visuals'] as &$visual)foreach($visual['hotspots'] as &$area)if(!in_array($area['action'],['pickup','inspect','transition'],true))$area['target_id']=null;
   unset($visual,$area);
   $visuals=collect($v['visuals'])->keyBy('id');

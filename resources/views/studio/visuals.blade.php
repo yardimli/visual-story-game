@@ -138,7 +138,12 @@
                                 class="btn-secondary visual-create-button"
                                 @click="visualMenuOpen=false;requestVisualName('scene')"
                                 :disabled="document.visuals.length >= 100"
-                            >+ New scene</button></footer>
+                            >+ New scene</button><button
+                                type="button"
+                                class="btn-secondary visual-create-button"
+                                @click="visualMenuOpen=false;requestVisualName('dialog')"
+                                :disabled="document.visuals.length >= 100"
+                            >+ Dialog scene</button></footer>
                     </div>
                 </div><button
                     type="button"
@@ -425,16 +430,18 @@
                                 >Create container</button><button
                                     type="button"
                                     class="btn-secondary"
+                                    x-show="visual.scene_type!=='dialog'"
                                     @click="$busy($el, async () => (openExtraction()))"
                                     :disabled="!visual.asset_id"
                                 >Extract collectible items</button><button
                                     type="button"
                                     class="btn-secondary"
+                                    x-show="visual.scene_type!=='dialog'"
                                     @click="$busy($el, async () => (openExtraction('switches')))"
                                     :disabled="!visual.asset_id"
                                 >Create switches</button><button
                                     type="button"
-                                    x-show="!preview && visual.kind==='scene'"
+                                    x-show="!preview && visual.kind==='scene' && visual.scene_type!=='dialog'"
                                     @click="toggleDrawing()"
                                     class="btn-secondary"
                                     x-text="drawing?'Cancel drawing':'Draw area'"
@@ -602,7 +609,161 @@
                                             @change="visual.music_loop=$event.target.checked;changed()"
                                         ><span>Loop music</span></label></div>
                             </div>
-                            <div class="space-y-2">
+                            <section
+                                x-show="visual.scene_type==='dialog'"
+                                class="space-y-3 rounded-lg border p-3"
+                            >
+                                <div class="flex items-center justify-between gap-2">
+                                    <h3 class="font-semibold">Dialog frames</h3><button
+                                        type="button"
+                                        class="btn-secondary"
+                                        @click="addDialogFrame()"
+                                        :disabled="(visual.dialog_frames || []).length >= 200"
+                                    >Add dialog</button>
+                                </div>
+                                <p class="text-xs text-stone-500">Frames play in order, then continue to the next
+                                    scene. Select a character and expression for each line. Generate matching narration
+                                    in Audio, or choose an existing recording.</p>
+                                <fieldset class="space-y-3 rounded border p-3">
+                                    <legend class="px-1 font-semibold">Dialog appearance</legend>
+                                    <div class="grid gap-3 sm:grid-cols-2">
+                                        <label class="field">Character name<select
+                                                :value="visual.dialog_layout?.name_format || 'name'"
+                                                @change="setDialogLayout('name_format',$event.target.value)"
+                                            >
+                                                <option value="name">First / short name</option>
+                                                <option value="full_name">Full name</option>
+                                            </select></label>
+                                        <label class="field">Name position<select
+                                                :value="visual.dialog_layout?.name_position || 'inside'"
+                                                @change="setDialogLayout('name_position',$event.target.value)"
+                                            >
+                                                <option value="inside">Inside, above the text</option>
+                                                <option value="label">Centered label across the top border</option>
+                                            </select></label>
+                                        <label class="field">Portrait position<select
+                                                :value="visual.dialog_layout?.portrait_position || 'left'"
+                                                @change="setDialogLayout('portrait_position',$event.target.value)"
+                                            >
+                                                <option value="left">Everyone on the left</option>
+                                                <option value="right">Everyone on the right</option>
+                                                <option value="none">No portraits</option>
+                                                <option value="characters">Set per character</option>
+                                            </select></label>
+                                    </div>
+                                    <p class="text-xs text-stone-500">Names appear immediately. Full name falls back to
+                                        the character's name when empty.</p>
+                                    <div
+                                        x-show="visual.dialog_layout?.portrait_position==='characters'"
+                                        class="space-y-2"
+                                    >
+                                        <p class="text-xs text-stone-500">Characters used in this scene appear here
+                                            automatically. New characters start on the left.</p>
+                                        <template
+                                            x-for="person in dialogParticipants()"
+                                            :key="person.id"
+                                        ><label class="field"><span
+                                                    x-text="person.full_name || person.name"></span><select
+                                                    :value="characterDialogPosition(person.id)"
+                                                    @change="setCharacterDialogPosition(person.id,$event.target.value)"
+                                                >
+                                                    <option value="left">Left</option>
+                                                    <option value="right">Right</option>
+                                                    <option value="none">Hidden</option>
+                                                </select></label></template>
+                                        <p
+                                            x-show="!dialogParticipants().length"
+                                            class="text-xs text-stone-500"
+                                        >Choose a character in a dialog frame to set their portrait position.</p>
+                                    </div>
+                                </fieldset>
+                                <template
+                                    x-for="(frame,index) in (visual.dialog_frames || [])"
+                                    :key="frame.id"
+                                >
+                                    <fieldset class="space-y-3 rounded border p-3">
+                                        <legend
+                                            class="px-1"
+                                            x-text="'Dialog '+(index+1)"
+                                        ></legend>
+                                        <label class="field">Character<select
+                                                x-model="frame.character_id"
+                                                @change="dialogCharacterChanged(frame)"
+                                            >
+                                                <option :value="null">Choose character</option><template
+                                                    x-for="character in characters"
+                                                    :key="character.id"
+                                                >
+                                                    <option
+                                                        :value="character.id"
+                                                        x-text="character.name"
+                                                    ></option>
+                                                </template>
+                                            </select></label>
+                                        <label class="field">Expression / image<select
+                                                x-model.number="frame.asset_id"
+                                                @change="changed()"
+                                            >
+                                                <option :value="null">Choose image</option><template
+                                                    x-for="(view,viewIndex) in dialogCharacterViews(frame)"
+                                                    :key="viewIndex"
+                                                >
+                                                    <option
+                                                        :value="view.asset_id"
+                                                        x-text="view.label"
+                                                    ></option>
+                                                </template>
+                                            </select></label>
+                                        <template x-if="frame.asset_id"><img
+                                                :src="$thumbnail(asset(frame.asset_id)?.url)"
+                                                alt="Selected expression"
+                                                class="h-24 w-24 rounded object-cover object-top"
+                                            ></template>
+                                        <label class="field">Dialog text
+                                            <textarea
+                                                x-model="frame.text"
+                                                @input="changed()"
+                                                maxlength="5000"
+                                                rows="3"
+                                            ></textarea>
+                                        </label>
+                                        <label class="field">Audio<select
+                                                x-model.number="frame.sound_id"
+                                                @change="changed()"
+                                            >
+                                                <option :value="null">Match audio to text automatically
+                                                </option><template
+                                                    x-for="sound in audioSounds"
+                                                    :key="sound.id"
+                                                >
+                                                    <option
+                                                        :value="sound.id"
+                                                        x-text="sound.name"
+                                                    ></option>
+                                                </template>
+                                            </select></label>
+                                        <div class="flex flex-wrap gap-2"><button
+                                                type="button"
+                                                class="btn-secondary"
+                                                @click="moveDialogFrame(index,-1)"
+                                                :disabled="index === 0"
+                                            >Move up</button><button
+                                                type="button"
+                                                class="btn-secondary"
+                                                @click="moveDialogFrame(index,1)"
+                                                :disabled="index === visual.dialog_frames.length - 1"
+                                            >Move down</button><button
+                                                type="button"
+                                                class="text-sm underline"
+                                                @click="visual.dialog_frames.splice(index,1);changed()"
+                                            >Remove dialog</button></div>
+                                    </fieldset>
+                                </template>
+                            </section>
+                            <div
+                                x-show="visual.scene_type!=='dialog'"
+                                class="space-y-2"
+                            >
                                 <div class="flex flex-wrap items-center gap-x-5 gap-y-2"><label
                                         class="text-xs font-semibold"
                                         :for="'scene-description-' + visual.id"
@@ -831,12 +992,22 @@
                                                 placeholder="What does the player see or discover?"
                                             ></textarea>
                                         </div>
-                                        <label class="area-checkbox" x-show="hotspot.action==='state_v2' && !hotspot.auto_state?.enabled">
-                                            <input type="checkbox" :checked="hotspot.state_description_immediate === true"
-                                                @change="hotspot.state_description_immediate=$event.target.checked;changed()">
+                                        <label
+                                            class="area-checkbox"
+                                            x-show="hotspot.action==='state_v2' && !hotspot.auto_state?.enabled"
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                :checked="hotspot.state_description_immediate === true"
+                                                @change="hotspot.state_description_immediate=$event.target.checked;changed()"
+                                            >
                                             <span>Show changed-state text and action immediately after switching</span>
                                         </label>
-                                        <p class="text-xs text-stone-500" x-show="hotspot.action==='state_v2' && !hotspot.auto_state?.enabled">Off by default: click the area again to see its changed-state description and action.</p>
+                                        <p
+                                            class="text-xs text-stone-500"
+                                            x-show="hotspot.action==='state_v2' && !hotspot.auto_state?.enabled"
+                                        >Off by default: click the area again to see its changed-state description and
+                                            action.</p>
                                         <label
                                             class="field"
                                             x-show="hotspot.action==='state_v2' || dualAction(hotspot) || (hotspot.action==='pickup_v2' && hotspot.initial_empty)"
@@ -1011,11 +1182,24 @@
                                     >Extract collectibles from changed state</button>
                                     <div class="field min-w-0">
                                         <span>Action video (optional)</span>
-                                        <button type="button" class="btn-secondary justify-start" @click="openIntroVideoPicker(hotspot)"
-                                            x-text="introVideos.find(v=>v.id===hotspot.action_video_id)?.name || (hotspot.action_video_id ? 'Selected video' : 'No action video')"></button>
-                                        <p class="text-xs">Plays before the action. When it finishes or is skipped, the action continues: stay here, change state, collect an item, or move to the configured scene.</p>
-                                        <label class="flex items-center gap-2" x-show="hotspot.action_video_id">
-                                            <input type="checkbox" :checked="hotspot.action_video_pause_music === true" @change="hotspot.action_video_pause_music=$event.target.checked;changed()">Pause game music during this video
+                                        <button
+                                            type="button"
+                                            class="btn-secondary justify-start"
+                                            @click="openIntroVideoPicker(hotspot)"
+                                            x-text="introVideos.find(v=>v.id===hotspot.action_video_id)?.name || (hotspot.action_video_id ? 'Selected video' : 'No action video')"
+                                        ></button>
+                                        <p class="text-xs">Plays before the action. When it finishes or is skipped, the
+                                            action continues: stay here, change state, collect an item, or move to the
+                                            configured scene.</p>
+                                        <label
+                                            class="flex items-center gap-2"
+                                            x-show="hotspot.action_video_id"
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                :checked="hotspot.action_video_pause_music === true"
+                                                @change="hotspot.action_video_pause_music=$event.target.checked;changed()"
+                                            >Pause game music during this video
                                         </label>
                                     </div>
                                     <div
@@ -1253,7 +1437,8 @@
             </div>
         </template>
     </div>
-    <dialog @toggle="editorDialogOpen.sceneCaptureDialog=$el.open"
+    <dialog
+        @toggle="editorDialogOpen.sceneCaptureDialog=$el.open"
         x-ref="sceneCaptureDialog"
         class="image-form-dialog dialog-panel rounded-2xl border bg-white p-6 text-stone-900 dark:bg-stone-900 dark:text-stone-100"
     >
@@ -1413,7 +1598,8 @@
                 >Delete area</button></div>
         </div>
     </dialog>
-    <dialog @toggle="editorDialogOpen.interactionImagePicker=$el.open"
+    <dialog
+        @toggle="editorDialogOpen.interactionImagePicker=$el.open"
         x-ref="interactionImagePicker"
         class="reference-dialog rounded-xl bg-white text-stone-900 dark:bg-stone-900 dark:text-stone-100"
         aria-labelledby="interaction-picker-title"
@@ -1494,7 +1680,8 @@
                 x-text="pickerKind==='object'?'No object image':'Keep current scene'"
             ></button></footer>
     </dialog>
-    <dialog @toggle="editorDialogOpen.visualImagePicker=$el.open"
+    <dialog
+        @toggle="editorDialogOpen.visualImagePicker=$el.open"
         x-ref="visualImagePicker"
         class="image-picker-dialog reference-dialog rounded-2xl border border-stone-200 bg-white text-stone-900 shadow-xl dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
         aria-labelledby="visual-image-picker-title"
@@ -1560,7 +1747,8 @@
     </dialog>
     @include('studio.preview')
 
-    <dialog @toggle="editorDialogOpen.skipItemsDialog=$el.open"
+    <dialog
+        @toggle="editorDialogOpen.skipItemsDialog=$el.open"
         x-ref="skipItemsDialog"
         class="reference-dialog rounded-xl bg-white text-stone-900 dark:bg-stone-900 dark:text-stone-100"
         aria-label="Choose skip rule inventory items"
@@ -1633,14 +1821,18 @@
     @include('studio.containers')
 
     <template x-teleport="body">
-        <dialog @toggle="editorDialogOpen.introVideoPicker=$el.open"
+        <dialog
+            @toggle="editorDialogOpen.introVideoPicker=$el.open"
             x-ref="introVideoPicker"
             class="image-picker-dialog reference-dialog rounded-2xl bg-white p-5 text-stone-900 dark:bg-stone-900 dark:text-stone-100"
             aria-label="Choose scene intro video"
             @click="if($event.target===$el)$el.close()"
         >
             <header class="mb-4 flex items-center justify-between gap-3">
-                <h2 class="font-serif text-xl" x-text="videoPickerAreaId ? 'Action video' : 'Scene intro video'"></h2><button
+                <h2
+                    class="font-serif text-xl"
+                    x-text="videoPickerAreaId ? 'Action video' : 'Scene intro video'"
+                ></h2><button
                     type="button"
                     class="btn-secondary"
                     @click="$refs.introVideoPicker.close()"
@@ -1668,7 +1860,8 @@
                         type="button"
                         class="block w-full rounded-xl border border-stone-300 p-4 text-left dark:border-stone-600"
                         @click="selectIntroVideo(video.id)"
-                        :aria-pressed="(videoPickerAreaId ? visual?.hotspots.find(h=>h.id===videoPickerAreaId)?.action_video_id : visual?.intro_video_id) === video.id"
+                        :aria-pressed="(videoPickerAreaId ? visual?.hotspots.find(h => h.id === videoPickerAreaId)?.action_video_id :
+                            visual?.intro_video_id) === video.id"
                     >
                         <strong
                             class="mb-3 block"
@@ -1681,7 +1874,8 @@
                                     class="h-40 w-full object-contain"
                                 ></div>
                             <div x-show="video.last_frame_url"><span class="mb-1 block text-sm">Last frame</span><img
-                                    :src="editorDialogOpen.introVideoPicker ? ($thumbnail(video.last_frame_url || null)) : null"
+                                    :src="editorDialogOpen.introVideoPicker ? ($thumbnail(video.last_frame_url || null)) :
+                                        null"
                                     alt="Last frame"
                                     class="h-40 w-full object-contain"
                                 ></div>

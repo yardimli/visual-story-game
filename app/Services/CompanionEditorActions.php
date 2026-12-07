@@ -60,6 +60,7 @@ class CompanionEditorActions
     public function reviewTitle(array $data): string
     {
         $operation=$data['operation'];
+        if(in_array($operation,['image.draft','video.edit'],true))return 'Save '.($operation==='image.draft'?'image':'video').' draft (new version if already submitted)';
         $paid=str_ends_with($operation,'.generate') || $operation==='image.retry' || ($operation==='extraction.output' && ($data['input']['action']??null)==='generate');
         $prefix=$paid?'Start generation (uses credits)':(str_contains($operation,'delete')?'Delete':(str_contains($operation,'publish')?'Change public access':'Update editor'));
         return $prefix.' / '.$operation;
@@ -96,6 +97,28 @@ class CompanionEditorActions
             array_map(fn ($value) => $value instanceof Model ? $value->getAttributes() : $value, $targets)]));
     }
 
+    private function draftSource(Story $story, array $data, bool $lock = false): ?Model
+    {
+        $id = match ($data['operation']) {
+            'image.draft' => $data['input']['draft_id'] ?? null,
+            'video.edit' => $data['targets']['video'] ?? null,
+            default => null,
+        };
+        if ($id === null) return null;
+        $class = $data['operation'] === 'image.draft' ? \App\Models\ImageGeneration::class : \App\Models\VideoGeneration::class;
+        $query = $class::where('story_id', $story->id)->whereKey($id);
+        $source = ($lock ? $query->lockForUpdate() : $query)->first();
+        if (!$source) $this->invalid('The source draft is missing or belongs to another story.');
+        return $source;
+    }
+
+    private function draftNavigation(Story $story, string $operation, array $result, array $resolved): array
+    {
+        if ($operation === 'image.draft') $result['navigate'] = route('images.studio', [$story, $resolved['page'], 'image'=>$result['id'], 'reveal'=>1]);
+        if ($operation === 'video.edit') $result['navigate'] = route('stories.edit', [$story, 'tab'=>'video']);
+        return $result;
+    }
+
     public function prepare(Story $story, array $fields): array
     {
         $data = validator($fields, ['operation'=>'required|string','targets'=>'present|array','input'=>'present|array'])->validate();
@@ -110,6 +133,7 @@ class CompanionEditorActions
             $candidate=clone $story;$candidate->inventory_document=['visuals'=>$input['items']];
             $data['input']['items'] = app(SceneDocument::class)->validate($candidate, ['visuals'=>$input['items']])['visuals'];
         }
+        if ($source = $this->draftSource($story, $data)) $data['draft_fingerprint'] = hash('sha256', json_encode($source->getAttributes()));
         $data['fingerprint'] = $this->fingerprint($story, $resolved);
         // A retry of the same approved generation uses the same request key.
         $data['input']['request_key'] ??= (string) Str::uuid();
@@ -119,6 +143,27 @@ class CompanionEditorActions
     public function apply(Story $story, array $data): array
     {
         $resolved = $this->resolve($story, $data['operation'], $data['targets'], true);
+        $source = $this->draftSource($story, $data, true);
+        // A submitted render is immutable. Preserve the reviewed content as a new
+        // unrendered version even if generation finished while review was open.
+        // This also recovers previously saved proposals without changing their source.
+        if ($source && $source->status !== 'draft') {
+            if ($data['operation'] === 'image.draft') {
+                $fields = [
+                    'name'=>$source->name, 'prompt'=>$source->payload['_base_prompt']??$source->payload['prompt']??'',
+                    'video_prompt'=>$source->payload['_video_prompt']??'', 'model'=>$source->payload['model']??'',
+                    'references'=>array_column($source->references??[], 'id'),
+                    'settings'=>array_intersect_key($source->payload??[], array_flip(['quality','resolution','aspect_ratio','background'])),
+                ];
+                $draft = app(ImageDrafts::class)->save($story, $resolved['page'], array_replace($fields, $data['input']));
+                $result = ['id'=>$draft->id, 'status'=>'draft'];
+            } else {
+                $result = app(VideoDrafts::class)->save($story, array_replace($source->presentation(), $data['input']))->presentation();
+            }
+            return $this->draftNavigation($story, $data['operation'], $result, $resolved);
+        }
+        if ($source && isset($data['draft_fingerprint']) && !hash_equals($data['draft_fingerprint'], hash('sha256', json_encode($source->getAttributes()))))
+            $this->invalid('This draft changed after review. Ask for a fresh proposal.');
         if (!hash_equals($data['fingerprint'], $this->fingerprint($story, $resolved))) $this->invalid('This editor form changed. Ask for a fresh proposal.');
         [$controller, $method] = self::COMMANDS[$data['operation']];
         $input = $data['input'];
@@ -147,7 +192,8 @@ class CompanionEditorActions
         if ($response instanceof \Symfony\Component\HttpFoundation\Response && $response->getStatusCode() >= 400) $this->invalid('Editor command failed: '.$response->getContent());
         // Controllers may have changed revisions themselves. Refresh before the caller increments.
         $story->refresh();
-        return $response instanceof \Illuminate\Http\JsonResponse ? $response->getData(true) : [];
+        $result = $response instanceof \Illuminate\Http\JsonResponse ? $response->getData(true) : [];
+        return $this->draftNavigation($story, $data['operation'], $result, $resolved);
     }
 
     private function invalid(string $message): never

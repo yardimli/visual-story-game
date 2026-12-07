@@ -81,7 +81,7 @@ class ChatContext
             if (!$visualId && $document === null) return;
         } elseif ($scope === 'scene_document') {
             $document = $request['fields']['visuals'] ?? [];
-        } elseif (!in_array($scope, ['visual','hotspot','create_hotspot','copy_areas','object','create_container_plan'])) {
+        } elseif (!in_array($scope, ['visual','hotspot','create_hotspot','copy_areas','object','create_container_plan','dialog'])) {
             return;
         }
         $fail = fn () => throw \Illuminate\Validation\ValidationException::withMessages([

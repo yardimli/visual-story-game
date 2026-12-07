@@ -151,9 +151,14 @@
                         ></p>
                     </div>
                     <div class="space-y-3">
-                        <label class="field">Character name<input
+                        <label class="field">Name (first / short name)<input
                                 x-model="draft.name"
                                 maxlength="160"
+                            ></label>
+                        <label class="field">Full name<input
+                                x-model="draft.full_name"
+                                maxlength="255"
+                                placeholder="Optional; falls back to name"
                             ></label>
                         <label class="field">Main character prompt
                             <textarea

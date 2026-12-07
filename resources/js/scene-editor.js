@@ -884,6 +884,8 @@ export function sceneEditor(options) {
                 this.syncVisualUrl();
             },
             add(kind, name = null) {
+                const dialog = kind === 'dialog';
+                if (dialog) kind = 'scene';
                 if (this.document.visuals.length >= 100) return;
                 const v = {
                     id: crypto.randomUUID(),
@@ -894,6 +896,7 @@ export function sceneEditor(options) {
                             (this.document.visuals.filter((v) => v.kind === kind).length + 1),
                     asset_id: null,
                     prompt: kind === 'scene' ? options.prompt || '' : '',
+                    ...(dialog ? { scene_type: 'dialog', dialog_frames: [] } : {}),
                     hotspots: [],
                 };
                 this.document.visuals.push(v);
@@ -913,6 +916,15 @@ export function sceneEditor(options) {
                 this.$nextTick(() =>
                     this.$refs.generationForm?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }),
                 );
+            },
+            chatImageSnapshot() {
+                const job = this.jobs.find((item) => item.id === this.selectedImageId);
+                return {
+                    ...this.generationSnapshot(),
+                    id: job?.id ?? null,
+                    status: job?.status ?? 'draft',
+                    page_id: job?.page_id ?? this.editorPageId,
+                };
             },
             generationSnapshot() {
                 return {
@@ -1288,6 +1300,7 @@ export function sceneEditor(options) {
                     delete h.container_plan_id;
                 });
                 (v.actions || []).forEach((a) => (a.id = crypto.randomUUID()));
+                (v.dialog_frames || []).forEach((frame) => (frame.id = crypto.randomUUID()));
                 this.document.visuals.push(v);
                 this.choose(v.id);
                 this.changed();
@@ -1345,6 +1358,56 @@ export function sceneEditor(options) {
                 if (change.action) this.hotspot.action = change.action;
                 this.changed();
                 return change.object ? object.id : null;
+            },
+            dialogParticipants() {
+                const ids = new Set(
+                    (this.visual?.dialog_frames || []).map((frame) => frame.character_id).filter(Boolean),
+                );
+                return this.characters.filter((character) => ids.has(character.id));
+            },
+            setDialogLayout(key, value) {
+                this.visual.dialog_layout = { ...(this.visual.dialog_layout || {}), [key]: value };
+                this.changed();
+            },
+            characterDialogPosition(id) {
+                return (
+                    this.visual?.dialog_layout?.characters?.find((row) => row.character_id === id)?.position || 'left'
+                );
+            },
+            setCharacterDialogPosition(id, position) {
+                const characters = (this.visual.dialog_layout?.characters || []).filter(
+                    (row) => row.character_id !== id,
+                );
+                characters.push({ character_id: id, position });
+                this.setDialogLayout('characters', characters);
+            },
+            addDialogFrame() {
+                if ((this.visual.dialog_frames || []).length >= 200) return;
+                this.visual.dialog_frames ||= [];
+                this.visual.dialog_frames.push({
+                    id: crypto.randomUUID(),
+                    character_id: null,
+                    asset_id: null,
+                    text: '',
+                    sound_id: null,
+                });
+                this.changed();
+            },
+            dialogCharacterChanged(frame) {
+                frame.asset_id =
+                    this.characters.find((c) => c.id === frame.character_id)?.views?.find((v) => v.asset_id)
+                        ?.asset_id || null;
+                this.changed();
+            },
+            dialogCharacterViews(frame) {
+                return this.characters.find((c) => c.id === frame.character_id)?.views?.filter((v) => v.asset_id) || [];
+            },
+            moveDialogFrame(index, delta) {
+                const frames = this.visual.dialog_frames;
+                if (index + delta < 0 || index + delta >= frames.length) return;
+                const [frame] = frames.splice(index, 1);
+                frames.splice(index + delta, 0, frame);
+                this.changed();
             },
             requestVisualName(action) {
                 if (this.document.visuals.length >= 100) {
@@ -2217,6 +2280,7 @@ export function sceneEditor(options) {
                 this.drawing = false;
             },
             toggleDrawing() {
+                if (this.visual?.scene_type === 'dialog') return;
                 if (this.drawing) this.cancelDraw();
                 else {
                     this.drawing = true;
@@ -2224,6 +2288,7 @@ export function sceneEditor(options) {
                 }
             },
             startDraw(e) {
+                if (this.visual?.scene_type === 'dialog') return;
                 if (!this.drawing || this.preview || e.button !== 0) return;
                 this.suppressImageClick = true;
                 e.preventDefault();

@@ -28,6 +28,18 @@ class CharacterSetsTest extends TestCase
     private function create($s,$data=null) { $r=$this->postJson(route('characters.index',$s),$data??$this->data())->assertCreated();return StoryCharacter::findOrFail($r->json('id')); }
     private function render($s,$p,$c,$key,$revision=null) {return $this->postJson(route('characters.index',$s).'/'.$c->id.'/render',['revision'=>$revision??$c->fresh()->revision,'page_id'=>$p->id,'set_id'=>'winter','view_key'=>$key,'model'=>'test/image','settings'=>[],'request_key'=>(string)Str::uuid()]);}
 
+    public function test_character_name_and_full_name_round_trip_without_overwriting_legacy_names(): void {
+        [$s,$p]=$this->project();$data=$this->data();$data['full_name']='Mira Dawn';$c=$this->create($s,$data);
+        $this->getJson(route('characters.index',$s))->assertOk()->assertJsonPath('characters.0.name','Mira')->assertJsonPath('characters.0.full_name','Mira Dawn');
+        $data['revision']=$c->revision;unset($data['full_name']);
+        app(CharacterSets::class)->save($s,$data,$c);
+        $this->assertSame('Mira Dawn',$c->fresh()->full_name);
+        $legacy=app(\App\Services\CharacterProfiles::class)->save($s,['revision'=>0,'name'=>'Ren','full_name'=>'Ren Vale','views'=>[]]);
+        $this->assertSame('Ren Vale',$legacy->full_name);
+        $data['full_name']=str_repeat('a',256);$data['revision']=$c->fresh()->revision;
+        $this->putJson(route('characters.index',$s).'/'.$c->id,$data)->assertUnprocessable();
+    }
+
     public function test_presets_and_sets_are_unrendered_until_explicitly_selected(): void {
         [$s,$p]=$this->project();$c=$this->create($s);
         $r=$this->getJson(route('characters.index',$s))->assertOk()->assertJsonCount(25,'characters.0.sets.0.views');

@@ -64,7 +64,7 @@ class CharacterSets
         $asset=['nullable','integer',Rule::exists('assets','id')->where('story_id',$story->id)->where(fn($query)=>$query->where('mime','like','image/%'))->whereNull('archived_at')];
         $image=['nullable','integer',Rule::exists('image_generations','id')->where('story_id',$story->id)];
         $rules=[
-            'revision'=>'required|integer|min:0','name'=>'required|string|max:160','description'=>'required|string|max:5000',
+            'revision'=>'required|integer|min:0','name'=>'required|string|max:160','full_name'=>'sometimes|nullable|string|max:255','description'=>'required|string|max:5000',
             'original'=>'nullable|array:asset_id,image_id','original.asset_id'=>$asset,'original.image_id'=>$image,
             'sets'=>'required|array|min:1|max:20','sets.*'=>'array:id,name,modifier,views',
             'sets.*.id'=>'required|string|max:80|distinct','sets.*.name'=>'required|string|max:160','sets.*.modifier'=>'required|string|max:2000',

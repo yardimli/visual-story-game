@@ -160,7 +160,7 @@
                                                                     </template>
                                                                     <div
                                                                         x-show="!entry.rich_delta"
-                                                                        x-html="structuredPreview(entry.after)"
+                                                                        x-html="structuredPreview(entry.preview_after ?? entry.after)"
                                                                     ></div>
                                                                 </div>
                                                             </section>

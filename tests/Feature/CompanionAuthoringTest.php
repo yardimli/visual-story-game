@@ -125,6 +125,53 @@ class CompanionAuthoringTest extends TestCase
         $this->assertSame(1,$second->fresh()->position);
     }
 
+    public function test_reviewed_image_edits_preserve_submitted_results_and_recover_old_proposals(): void
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+        foreach (['completed','queued'] as $status) {
+            $source=app(\App\Services\ImageDrafts::class)->save($this->story,$this->page,['name'=>'Scene','prompt'=>'Original prompt','references'=>[]]);
+            if($status==='completed')$source->update(['status'=>$status]);
+            $message=$this->proposal([['scope'=>'editor_action','fields'=>['operation'=>'image.draft','targets'=>['page'=>$this->page->id],'input'=>['draft_id'=>$source->id,'name'=>'Scene','prompt'=>'Reviewed prompt','references'=>[],'settings'=>[]]]]]);
+            if($status==='queued')$source->update(['status'=>$status]);
+            else {$proposal=$message->proposal;unset($proposal['_review']['items'][0]['after']['draft_fingerprint']);$message->update(['proposal'=>$proposal]);}
+            $before=$source->fresh()->getAttributes();
+            $response=$this->apply($message)->assertOk();
+            $draft=\App\Models\ImageGeneration::findOrFail($response->json('result.id'));
+            $this->assertNotSame($source->id,$draft->id);$this->assertSame('draft',$draft->status);
+            $this->assertSame('Reviewed prompt',$draft->payload['prompt']);$this->assertSame($before,$source->fresh()->getAttributes());
+            $this->assertStringContainsString('image='.$draft->id,$response->json('navigate'));
+            $count=\App\Models\ImageGeneration::count();$this->apply($message)->assertUnprocessable();$this->assertSame($count,\App\Models\ImageGeneration::count());
+        }
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
+    }
+
+    public function test_reviewed_video_edits_create_drafts_if_source_was_already_or_just_submitted(): void
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+        $asset=$this->story->assets()->create(['name'=>'Frame','path'=>'frame.png','mime'=>'image/png','bytes'=>1,'role'=>'scene']);
+        $fields=['name'=>'Clip','prompt'=>'Original motion','engine'=>'fastvideo_h3','parameters'=>['aspect_ratio'=>'16:9','seconds'=>5,'megapixels'=>0.4],'first_asset_id'=>$asset->id];
+        foreach(['completed','running'] as $status){
+            $source=app(\App\Services\VideoDrafts::class)->save($this->story,$fields);
+            if($status==='completed')$source->update(['status'=>$status]);
+            $message=$this->proposal([['scope'=>'editor_action','fields'=>['operation'=>'video.edit','targets'=>['video'=>$source->id],'input'=>array_replace($fields,['prompt'=>'Reviewed motion'])]]]);
+            if($status==='running')$source->update(['status'=>$status]);
+            $before=$source->fresh()->getAttributes();
+            $response=$this->apply($message)->assertOk();
+            $draft=\App\Models\VideoGeneration::findOrFail($response->json('result.id'));
+            $this->assertNotSame($source->id,$draft->id);$this->assertSame('draft',$draft->status);$this->assertSame('Reviewed motion',$draft->prompt);
+            $this->assertSame($before,$source->fresh()->getAttributes());$this->assertStringContainsString('tab=video',$response->json('navigate'));
+        }
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
+    }
+
+    public function test_review_cannot_overwrite_an_image_draft_edited_after_proposal(): void
+    {
+        $source=app(\App\Services\ImageDrafts::class)->save($this->story,$this->page,['prompt'=>'Original']);
+        $message=$this->proposal([['scope'=>'editor_action','fields'=>['operation'=>'image.draft','targets'=>['page'=>$this->page->id],'input'=>['draft_id'=>$source->id,'prompt'=>'AI edit']]]]);
+        $source->update(['payload'=>['prompt'=>'User edit']]);
+        $this->apply($message)->assertUnprocessable();$this->assertSame('User edit',$source->fresh()->payload['prompt']);$this->assertDatabaseCount('image_generations',1);
+    }
+
     public function test_every_advertised_editor_command_has_a_public_handler(): void
     {
         $commands=(new \ReflectionClass(CompanionEditorActions::class))->getConstant('COMMANDS');

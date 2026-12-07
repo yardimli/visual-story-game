@@ -189,7 +189,7 @@ export function storyVideo(url, uploadUrl) {
             this.selectEngine();
         },
         edit(job, copy = false) {
-            this.editing = copy ? null : job.id;
+            this.editing = !copy && job.status === 'draft' ? job.id : null;
             this.form = {
                 name: job.name,
                 prompt: job.prompt,

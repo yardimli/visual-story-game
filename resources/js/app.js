@@ -368,7 +368,7 @@ Alpine.data('creativeCompanion', (options) => ({
                             ? window.vsgSceneEditor?.hotspotId || undefined
                             : undefined,
                     image_draft: window.vsgSceneEditor?.generationMode
-                        ? { ...window.vsgSceneEditor.generationSnapshot(), references: attachmentIds }
+                        ? { ...window.vsgSceneEditor.chatImageSnapshot(), references: attachmentIds }
                         : undefined,
                     image_settings: window.vsgSceneEditor?.generationMode ? window.vsgSceneEditor.settings : undefined,
                     reference_ids: attachmentIds,

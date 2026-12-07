@@ -69,6 +69,7 @@ class PlayController extends Controller
                 'url' => $token ? route('public.play.media', [$token, 'image', $asset->id]) : route('assets.show', $asset),
             ]),
             'flags' => $story->game_flags ?? [],
+            'characters' => \App\Models\StoryCharacter::where('story_id',$story->id)->get(['id','name','full_name']),
             'dialogSettings' => $story->dialog_settings ?? [],
             'uiTheme' => app(\App\Services\GuiThemes::class)->forStory($story),
             'cursorTooltips' => $story->cursor_tooltips ?? [],

@@ -1,3 +1,4 @@
+import { dialogScenes } from './dialog-scenes.js';
 import { guiThemeStyle } from './gui-theme.js';
 import { SceneMediaCache, sceneMedia } from './scene-media-cache.js';
 import { containerVisible } from './game-geometry.js';
@@ -9,6 +10,7 @@ import { actionLabel, defaultActionPreset } from './interaction-actions.js';
 export function gameRuntime() {
     const mediaCache = new SceneMediaCache();
     return {
+        ...dialogScenes(),
         actionPreset(h) {
             return h.action_preset || defaultActionPreset(h);
         },
@@ -49,11 +51,14 @@ export function gameRuntime() {
             });
         },
         tapArea(h) {
-            if (this.introVideo || this.sceneTransition || this.pendingInventoryUse || this.inventoryDrag?.active) return;
+            if (this.introVideo || this.sceneTransition || this.pendingInventoryUse || this.inventoryDrag?.active)
+                return;
             // Any area click first finishes the current message. Switching areas
             // is only allowed on a later click, after both text and audio finish.
-            if (this.hasAreaMessage(h) || (this.narration?.sourceAreaId &&
-                (!this.narration.revealed || this.narrationSpeaking))) {
+            if (
+                this.hasAreaMessage(h) ||
+                (this.narration?.sourceAreaId && (!this.narration.revealed || this.narrationSpeaking))
+            ) {
                 globalThis.window?.dispatchEvent(
                     new CustomEvent('description-area-click', {
                         detail: { key: this.previewId + ':' + this.narrationVersion },
@@ -61,11 +66,7 @@ export function gameRuntime() {
                 );
                 return;
             }
-            if (
-                this.areaDisabled(h) ||
-                !containerVisible(h, this.displayed?.hotspots || [], this.flags)
-            )
-                return;
+            if (this.areaDisabled(h) || !containerVisible(h, this.displayed?.hotspots || [], this.flags)) return;
             if (this.narration?.sourceAreaId) {
                 this.stopNarration();
                 this.narration = null;
@@ -89,7 +90,13 @@ export function gameRuntime() {
             if (h) this.executeAreaAction(h);
         },
         executeAreaAction(h, videoFinished = false) {
-            if (this.introVideo || this.narrationSpeaking || this.sceneTransition || this.pendingInventoryUse || this.areaDisabled(h))
+            if (
+                this.introVideo ||
+                this.narrationSpeaking ||
+                this.sceneTransition ||
+                this.pendingInventoryUse ||
+                this.areaDisabled(h)
+            )
                 return;
             if (!this.actionAllowed(h)) {
                 const text =
@@ -100,7 +107,7 @@ export function gameRuntime() {
             }
             this.narration = null;
             this.narrationVersion++;
-            const video = !videoFinished && this.videos.find(v => v.id === h.action_video_id && v.url);
+            const video = !videoFinished && this.videos.find((v) => v.id === h.action_video_id && v.url);
             if (video) {
                 this.pendingVideoAction = { ...h };
                 this.beginVideoPlayback(video, h.action_video_pause_music === true);
@@ -115,7 +122,13 @@ export function gameRuntime() {
                 return;
             }
             this.activate({ ...h, _executeAction: true, show_hover_text: true });
-            if (h.action === 'state_v2' && h.state_description_immediate === true && !h.auto_state?.enabled && !this.sceneTransition && this.flags[h.state_flag])
+            if (
+                h.action === 'state_v2' &&
+                h.state_description_immediate === true &&
+                !h.auto_state?.enabled &&
+                !this.sceneTransition &&
+                this.flags[h.state_flag]
+            )
                 this.presentArea(h);
         },
         sceneLoadProgress: { percent: 0, completed: 0, total: 0 },
@@ -129,12 +142,24 @@ export function gameRuntime() {
             const action = this.pendingVideoAction;
             let scene = this.pendingVideoScene?.scene || this.displayed;
             if (action) {
-                const targetId = action.action === 'state_v2' ? this.automaticDestination(action)
-                    : action.target_scene_id || action.target_id;
-                const pages = this.previewPages.map(page => ({ ...page,
-                    visuals: page.id === this.editorPageId ? this.document.visuals : page.visuals }));
-                if (targetId) scene = pages.flatMap(page => page.visuals || []).find(v => v.kind === 'scene' && v.id === targetId) || scene;
-                else if (action.target_page_id) scene = pages.find(page => Number(page.id) === Number(action.target_page_id))?.visuals?.find(v => v.kind === 'scene') || scene;
+                const targetId =
+                    action.action === 'state_v2'
+                        ? this.automaticDestination(action)
+                        : action.target_scene_id || action.target_id;
+                const pages = this.previewPages.map((page) => ({
+                    ...page,
+                    visuals: page.id === this.editorPageId ? this.document.visuals : page.visuals,
+                }));
+                if (targetId)
+                    scene =
+                        pages
+                            .flatMap((page) => page.visuals || [])
+                            .find((v) => v.kind === 'scene' && v.id === targetId) || scene;
+                else if (action.target_page_id)
+                    scene =
+                        pages
+                            .find((page) => Number(page.id) === Number(action.target_page_id))
+                            ?.visuals?.find((v) => v.kind === 'scene') || scene;
             }
             return this.asset(scene?.asset_id)?.url || null;
         },
@@ -152,8 +177,8 @@ export function gameRuntime() {
             if (selected) this.seenSceneVideos[key] = true;
             const video = !skipVideo && (!alreadySeen || this.displayed?.intro_video_repeat === true) && selected;
             if (!video?.url) {
-                this.prepareSceneIntro();
                 this.soundPlayer?.enter(this.displayed, this.audioSounds);
+                this.prepareSceneIntro();
                 return;
             }
             this.sceneIntroText = '';
@@ -164,12 +189,7 @@ export function gameRuntime() {
             this.introVideoFailed = false;
             this.introVideoLoading = true;
             this.pausedVideoAudio = Object.entries(this.soundPlayer?.channels || {})
-                .filter(
-                    ([channel, audio]) =>
-                        audio &&
-                        !audio.paused &&
-                        (channel !== 'music' || pauseMusic),
-                )
+                .filter(([channel, audio]) => audio && !audio.paused && (channel !== 'music' || pauseMusic))
                 .map(([, audio]) => audio);
             this.pausedVideoAudio.forEach((audio) => audio.pause());
             this.introVideo = { ...video, url: mediaCache.url(video.url) };
@@ -207,8 +227,8 @@ export function gameRuntime() {
                 this.pendingVideoScene = null;
             }
             this.initialSceneLoading = false;
-            this.prepareSceneIntro();
             this.soundPlayer?.enter(this.displayed, this.audioSounds);
+            this.prepareSceneIntro();
             if (this.pendingModal) this.deliverPreviewMessage(this.pendingModal);
             this.pendingModal = null;
         },
@@ -269,6 +289,12 @@ export function gameRuntime() {
             }
         },
         prepareSceneIntro() {
+            if (this.displayed?.scene_type === 'dialog') {
+                this.sceneIntroText = '';
+                this.beginDialogScene();
+                return;
+            }
+            this.cancelDialogScene();
             this.syncAutomaticStates();
             const key = this.previewPageId + ':' + this.previewId;
             this.sceneIntroText = this.seenSceneIntros[key] ? '' : this.displayed?.description || '';
@@ -320,7 +346,7 @@ export function gameRuntime() {
         transitionPhase: null,
         pendingInventoryUse: null,
         cursorTooltips: {},
-        uiTheme: {id: 'text', renderer: 'existing_css'},
+        uiTheme: { id: 'text', renderer: 'existing_css' },
         soundPlayer: null,
         inventoryDrag: null,
         narration: null,
@@ -403,6 +429,7 @@ export function gameRuntime() {
             );
         },
         get currentHotspots() {
+            if (this.displayed?.scene_type === 'dialog') return [];
             return (this.displayed?.hotspots || []).filter(
                 (h) =>
                     !this.preview ||
@@ -1091,12 +1118,13 @@ export function gameRuntime() {
             this.armedPickup = null;
             this.clearSceneTransition();
             const request = this.transitionRequest;
+            this.cancelDialogScene();
             this.sceneTransition = true;
             this.transitionPhase = 'loading';
             const commit = () => {
                 if (request !== this.transitionRequest || !this.preview) return;
                 const key = nextPageId + ':' + id;
-                const video = this.videos.find(v => v.id === target.intro_video_id);
+                const video = this.videos.find((v) => v.id === target.intro_video_id);
                 if (video?.url && (!this.seenSceneVideos[key] || target.intro_video_repeat === true)) {
                     this.seenSceneVideos[key] = true;
                     this.pendingVideoScene = { pageId: nextPageId, scene: target };
@@ -1267,6 +1295,7 @@ export function gameRuntime() {
             };
             const loading = this.preloadScene(this.displayed);
             if (loading) {
+                this.cancelDialogScene();
                 this.sceneTransition = true;
                 this.transitionPhase = 'loading';
                 loading.then(present).catch(() => {
@@ -1283,6 +1312,7 @@ export function gameRuntime() {
             if (this.preview && !this.$refs?.previewDialog?.open) this.$refs?.previewDialog?.showModal();
         },
         closePreview() {
+            this.cancelDialogScene();
             this.$refs?.introVideoPlayer?.pause();
             this.introVideo = null;
             this.pendingVideoAction = null;
@@ -1521,7 +1551,8 @@ export function gameRuntime() {
                 this.syncAutomaticStates();
                 this.soundPlayer?.action(h, null, this.audioSounds);
                 this.soundPlayer?.channel?.('voice', null);
-                if (changed && h.state_description_immediate === true && !h._executeAction && !this.descriptionRead(h)) this.showAreaDescription(h);
+                if (changed && h.state_description_immediate === true && !h._executeAction && !this.descriptionRead(h))
+                    this.showAreaDescription(h);
                 return;
             }
             if (h.action === 'page') {

@@ -2,7 +2,7 @@
     <dialog
         x-ref="previewDialog"
         class="preview-dialog"
-        :class="{'png-ui': uiTheme?.renderer==='png'}"
+        :class="{ 'png-ui': uiTheme?.renderer==='png' }"
         :style="gameDialogStyle"
         aria-label="Test scenes"
         @pointermove.window="moveInventoryDrag($event)"
@@ -19,24 +19,33 @@
                 @click.stop
                 @pointerdown.stop
             >
-                <div class="relative overflow-hidden" :style="videoSceneImage ? {} : {width:'calc(100vw - 2rem)',height:'calc(100dvh - 2rem)'}">
-                <template x-if="videoSceneImage">
-                    <img :src="videoSceneImage" alt="" class="preview-scene-image invisible" aria-hidden="true" draggable="false">
-                </template>
-                <video
-                    x-ref="introVideoPlayer"
-                    :src="introVideo.url"
-                    :aria-label="introVideo.name"
-                    class="game-scene-video"
-                    :style="{opacity: introVideoLoading ? 0 : 1}"
-                    @waiting="if($el.currentTime === 0)introVideoLoading=true"
-                    @playing="introVideoLoading=false"
-                    playsinline
-                    preload="auto"
-                    x-effect="$el.muted=audioMuted;if(!sceneTransition)$nextTick(()=>playIntroVideo($el))"
-                    @ended="finishIntroVideo()"
-                    x-on:error="introVideoFailed=true"
-                ></video>
+                <div
+                    class="relative overflow-hidden"
+                    :style="videoSceneImage ? {} : { width: 'calc(100vw - 2rem)', height: 'calc(100dvh - 2rem)' }"
+                >
+                    <template x-if="videoSceneImage">
+                        <img
+                            :src="videoSceneImage"
+                            alt=""
+                            class="preview-scene-image invisible"
+                            aria-hidden="true"
+                            draggable="false"
+                        >
+                    </template>
+                    <video
+                        x-ref="introVideoPlayer"
+                        :src="introVideo.url"
+                        :aria-label="introVideo.name"
+                        class="game-scene-video"
+                        :style="{ opacity: introVideoLoading ? 0 : 1 }"
+                        @waiting="if($el.currentTime === 0)introVideoLoading=true"
+                        @playing="introVideoLoading=false"
+                        playsinline
+                        preload="auto"
+                        x-effect="$el.muted=audioMuted;if(!sceneTransition)$nextTick(()=>playIntroVideo($el))"
+                        @ended="finishIntroVideo()"
+                        x-on:error="introVideoFailed=true"
+                    ></video>
                 </div>
                 <div class="absolute right-4 top-4 flex gap-3">
                     <button
@@ -68,7 +77,7 @@
             x-cloak
             x-show="sceneTransition || (introVideoLoading && introVideo && !introVideoBlocked && !introVideoFailed)"
             class="scene-loading-overlay"
-            :class="['scene-transition-' + transitionPhase, {'initial-scene-loading': initialSceneLoading}]"
+            :class="['scene-transition-' + transitionPhase, { 'initial-scene-loading': initialSceneLoading }]"
             role="status"
             aria-live="polite"
             aria-label="Loading scene"
@@ -84,8 +93,18 @@
                     aria-hidden="true"
                 ></span>
                 <span x-text="'Loading scene... ' + sceneLoadProgress.percent + '%' "></span>
-                <div class="scene-loading-track" role="progressbar" aria-label="Scene download progress" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="sceneLoadProgress.percent">
-                    <div class="scene-loading-fill" :style="{width: sceneLoadProgress.percent + '%'}"></div>
+                <div
+                    class="scene-loading-track"
+                    role="progressbar"
+                    aria-label="Scene download progress"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    :aria-valuenow="sceneLoadProgress.percent"
+                >
+                    <div
+                        class="scene-loading-fill"
+                        :style="{ width: sceneLoadProgress.percent + '%' }"
+                    ></div>
                 </div>
                 <span
                     class="text-sm"
@@ -101,14 +120,17 @@
             x-text="audioMuted?'Unmute':'Mute all'"
         ></button>
         <div class="contents">
-            <template x-if="preview && !initialSceneLoading && asset(displayed?.asset_id)">
+            <template
+                x-if="preview && !initialSceneLoading && (asset(displayed?.asset_id) || displayed?.scene_type==='dialog')"
+            >
                 <div
                     class="preview-stage"
+                    :style="!asset(displayed?.asset_id) ? { width: 'calc(100vw - 2rem)', height: 'calc(100dvh - 2rem)' } : {}"
                     :class="narrationSpeaking ? 'scene-narrating' : ''"
                     @click="if(modalArea?.action==='inventory' && !$event.target.closest('.inventory-interaction-overlay,.game-inventory,.preview-hotspot'))modal=null"
                 >
                     <template
-                        x-for="scene in [displayed]"
+                        x-for="scene in (asset(displayed?.asset_id) ? [displayed] : [])"
                         :key="previewPageId + ':' + scene.id"
                     ><img
                             :src="asset(scene.asset_id).url"
@@ -137,7 +159,11 @@
                     </template>
                     <div
                         class="scene-area-layers"
-                        :class="{'scene-fade-in': outgoingScene, 'scene-areas-locked': narrationSpeaking && !narration?.sourceAreaId}"
+                        :class="{
+                            'scene-fade-in': outgoingScene,
+                            'scene-areas-locked': narrationSpeaking && !narration
+                                ?.sourceAreaId
+                        }"
                         :inert="narrationSpeaking && !narration?.sourceAreaId"
                     >
                         <template
@@ -159,6 +185,7 @@
                                         class="h-full w-full object-contain"
                                     ></template></button></template>
                     </div>
+                    @include('game.dialog-scene')
                     @include('game.description', [
                         'text' => "preview && !sceneTransition && !introVideo ? sceneIntroText : ''",
                         'position' => "displayed?.description_position || 'top'",
@@ -204,7 +231,10 @@
                             alt=""
                             :style="{ left: inventoryDrag.x + 'px', top: inventoryDrag.y + 'px' }"
                         ></template>
-                    <div class="game-inventory">
+                    <div
+                        class="game-inventory"
+                        x-show="displayed?.scene_type!=='dialog'"
+                    >
                         <div class="flex flex-col gap-2 pointer-events-auto">
                             <button
                                 type="button"
@@ -268,7 +298,7 @@
                 </div>
             </template>
             <div
-                x-show="!asset(displayed?.asset_id)"
+                x-show="!asset(displayed?.asset_id) && displayed?.scene_type!=='dialog'"
                 class="p-8"
             >Assign an image to this scene to preview it. Click outside to close.</div>
             <dialog
@@ -276,7 +306,12 @@
                 x-data="animatedDescription({ persistent: true })"
                 @description-complete="if(modal && !modal.areaId)modal.revealed=true"
                 class="object-preview-dialog"
-                :class="{'scene-narrating': narrationSpeaking, 'inventory-inspection-dialog': !modal?.areaId, 'png-ui': uiTheme?.renderer==='png'}"
+                :class="{
+                    'scene-narrating': narrationSpeaking,
+                    'inventory-inspection-dialog': !modal
+                        ?.areaId,
+                    'png-ui': uiTheme?.renderer==='png'
+                }"
                 :style="gameDialogStyle"
                 aria-label="Object inspection"
                 x-effect="play(modal && !modal.areaId ? modal.text : '','top',modal?.inventoryId+':'+modal?.text,true);if(modal && preview && modalArea?.action!=='inventory'){$nextTick(()=>{if(modal && preview && modalArea?.action!=='inventory' && !$el.open)$el.showModal();});}else if($el.open){$el.close();}"
@@ -285,36 +320,84 @@
                 @close.stop="dismiss();if(modalArea?.action!=='inventory')modal=null"
             >
                 <template x-if="modal && !modal.areaId">
-                    <div class="inventory-inspection-layout" @click.self="advanceInventory()">
-                        <div class="object-preview-stage inventory-inspection-panel"
+                    <div
+                        class="inventory-inspection-layout"
+                        @click.self="advanceInventory()"
+                    >
+                        <div
+                            class="object-preview-stage inventory-inspection-panel"
                             :class="!modal.url ? 'object-text-only' : ''"
                             @click.stop="advanceInventory()"
                             @keydown.enter.prevent="advanceInventory()"
                             @keydown.space.prevent="advanceInventory()"
-                            tabindex="0" role="region"
+                            tabindex="0"
+                            role="region"
                             aria-label="Object image and description. Click to reveal text and stop narration; click again to close."
                         >
-                            <div class="dialog-content-scroll inventory-content-scroll" x-ref="scroll">
-                            <img x-show="modal.url" :src="modal.url" :alt="modal.label" class="preview-object-image">
-                            <div x-show="modal.text" class="game-item-description" x-ref="words">
-                                <div class="inventory-text-layout">
-                                    <div class="inventory-text-size" aria-hidden="true" x-text="modal.text"></div>
-                                    <div class="inventory-text-reveal"><template
-                                x-for="(word,index) in words" :key="signature + ':' + index"
-                            ><span data-description-word><span :class="{'description-typing-word': activeWord(index)}" x-text="visibleWord(index)"></span><span class="description-word-pending" aria-hidden="true" x-text="pendingWord(index)"></span></span></template></div>
+                            <div
+                                class="dialog-content-scroll inventory-content-scroll"
+                                x-ref="scroll"
+                            >
+                                <img
+                                    x-show="modal.url"
+                                    :src="modal.url"
+                                    :alt="modal.label"
+                                    class="preview-object-image"
+                                >
+                                <div
+                                    x-show="modal.text"
+                                    class="game-item-description"
+                                    x-ref="words"
+                                >
+                                    <div class="inventory-text-layout">
+                                        <div
+                                            class="inventory-text-size"
+                                            aria-hidden="true"
+                                            x-text="modal.text"
+                                        ></div>
+                                        <div class="inventory-text-reveal"><template
+                                                x-for="(word,index) in words"
+                                                :key="signature + ':' + index"
+                                            ><span data-description-word><span
+                                                        :class="{ 'description-typing-word': activeWord(index) }"
+                                                        x-text="visibleWord(index)"
+                                                    ></span><span
+                                                        class="description-word-pending"
+                                                        aria-hidden="true"
+                                                        x-text="pendingWord(index)"
+                                                    ></span></span></template></div>
+                                    </div>
                                 </div>
                             </div>
-                            </div>
                         </div>
-                        <footer class="description-actions inventory-inspection-actions" @click.stop>
-                            <template x-for="action in inventoryActions" :key="action.id">
-                                <button type="button" class="game-action game-choice"
+                        <footer
+                            class="description-actions inventory-inspection-actions"
+                            @click.stop
+                        >
+                            <template
+                                x-for="action in inventoryActions"
+                                :key="action.id"
+                            >
+                                <button
+                                    type="button"
+                                    class="game-action game-choice"
                                     @click.stop="performObjectAction(action.id)"
-                                    :disabled="narrationSpeaking || (!!modal?.text && !completed) || !objects.some(v => v.id === action.target_id)"
-                                ><span class="choice-arrow" aria-hidden="true">&#10095;&#10095;</span><span x-text="action.label"></span></button>
+                                    :disabled="narrationSpeaking || (!!modal?.text && !completed) || !objects.some(v => v.id ===
+                                        action.target_id)"
+                                ><span
+                                        class="choice-arrow"
+                                        aria-hidden="true"
+                                    >&#10095;&#10095;</span><span x-text="action.label"></span></button>
                             </template>
-                            <button type="button" class="game-action game-choice game-choice-close" x-show="showDialogClose(inventoryActions.length > 0)" @click.stop="closeDialogue();modal=null"
-                            ><span class="choice-arrow" aria-hidden="true">&#10095;&#10095;</span><span x-text="dialogCloseLabel"></span></button>
+                            <button
+                                type="button"
+                                class="game-action game-choice game-choice-close"
+                                x-show="showDialogClose(inventoryActions.length > 0)"
+                                @click.stop="closeDialogue();modal=null"
+                            ><span
+                                    class="choice-arrow"
+                                    aria-hidden="true"
+                                >&#10095;&#10095;</span><span x-text="dialogCloseLabel"></span></button>
                         </footer>
                     </div>
                 </template>

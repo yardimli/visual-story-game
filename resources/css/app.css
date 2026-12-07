@@ -2410,3 +2410,37 @@ html.paper .object-preview-dialog.inventory-inspection-dialog {
     background-position: var(--ui-choice-hover-position);
 }
 .png-ui .scene-loading-spinner { border-top-color: var(--ui-scrollbar-thumb); }
+
+/* The portrait stays outside the themed dialog panel; reserve room for >>. */
+.dialog-scene-layout {
+    position: absolute; left: 3%; right: 3%; bottom: 3%; z-index: 45;
+    display: flex; align-items: flex-end; gap: 12px; pointer-events: auto;
+}
+.dialog-scene-portrait {
+    width: clamp(64px, 16vw, 160px); aspect-ratio: 1; flex-shrink: 0;
+    overflow: hidden; border: 2px solid var(--game-dialog-border, #a8a29e); border-radius: 8px;
+    background: var(--game-dialog-bg, #292524);
+}
+.dialog-scene-text { position: relative; flex: 1; min-width: 0; max-height: 250px; }
+.dialog-scene-text .dialog-content-scroll { padding-right: 30px; }
+.dialog-scene-forward {
+    position: absolute; right: 10px; bottom: 6px; border: 0; padding: 2px 4px;
+    background: transparent; color: inherit; font-size: 24px; line-height: 1; cursor: pointer;
+}
+.dialog-scene-forward:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.gui-theme-preview .dialog-scene-layout { position: relative; inset: auto; margin-top: 16px; }
+.gui-theme-preview .dialog-scene-portrait { width: 80px; display: grid; place-items: center; }
+
+.dialog-scene-text [x-ref="words"] { white-space: normal; }
+.dialog-scene-text [data-description-word] { white-space: pre-wrap; }
+
+.dialog-scene-layout.dialog-portrait-right { flex-direction: row-reverse; }
+.dialog-scene-panel-wrap { position: relative; flex: 1; min-width: 0; }
+.dialog-scene-name-label {
+    position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%); z-index: 2;
+    max-width: calc(100% - 2rem); padding: 3px 12px; border-radius: 6px;
+    border: 1px solid var(--game-dialog-border, #a8a29e);
+    background: var(--game-dialog-bg, #292524); color: var(--game-dialog-text, #fff);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dialog-name-above .dialog-scene-text { padding-top: max(20px, var(--ui-dialog-padding-top, 20px)); }

@@ -55,3 +55,26 @@ test('gallery restores category before rendering and reveals only mismatched AI 
         globalThis.window = previous;
     }
 });
+
+test('chat image snapshot keeps the intended draft when selection changes during a response', () => {
+    const editor = sceneEditor({ generationMode: true });
+    editor.jobs = [
+        { id: 7, page_id: 3, status: 'draft' },
+        { id: 8, page_id: 3, status: 'completed' },
+    ];
+    editor.selectedImageId = 7;
+    editor.generationInput = { prompt: 'Original request', video_prompt: '' };
+    editor.references = ['2'];
+    editor.settings = { quality: 'high' };
+    const snapshot = editor.chatImageSnapshot();
+    editor.selectedImageId = 8;
+    editor.generationInput.prompt = 'Other image';
+    editor.references.push('9');
+    editor.settings.quality = 'low';
+    assert.equal(snapshot.id, 7);
+    assert.equal(snapshot.status, 'draft');
+    assert.equal(snapshot.page_id, 3);
+    assert.equal(snapshot.prompt, 'Original request');
+    assert.deepEqual(snapshot.references, [2]);
+    assert.equal(snapshot.settings.quality, 'high');
+});

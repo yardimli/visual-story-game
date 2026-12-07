@@ -23,7 +23,7 @@ class SceneController extends Controller {
   $pageLabels=$story->pages()->get(['id','position','title'])->mapWithKeys(function($p){$label='Page '.$p->position;$title=trim($p->title??'');return [$p->id=>!$title||strcasecmp($title,$label)===0?$label:$label.' · '.$title];});
   foreach(ImageGeneration::where('story_id',$story->id)->where('status','completed')->get(['story_page_id','asset_ids']) as $job)foreach($job->asset_ids??[] as $id)$assetPages[$id][]=$job->story_page_id;
   foreach($story->pages()->get(['id','visual_document']) as $usedPage)foreach($usedPage->visual_document['visuals']??[] as $visual){
-   $visualAssets=[$visual['asset_id']??null];
+   $visualAssets=array_merge([$visual['asset_id']??null],array_column($visual['dialog_frames']??[],'asset_id'));
    foreach($visual['hotspots']??[] as $area){
     $visualAssets[]=$area['state_asset_id']??null;
     $visualAssets[]=$area['overlay_asset_id']??null;
