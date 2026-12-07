@@ -170,3 +170,14 @@ test('dialogue audio uses speaker defaults and otherwise inherits story voice se
     await editor.createDialogAudio({ character_id: null, text: 'Welcome' });
     assert.deepEqual(args, ['Welcome', 'scene', editor.audioSettings.voices.scene]);
 });
+
+
+test('adding any click area unchecks scene automatic advance', () => {
+    const editor = sceneEditor({});
+    editor.document = {visuals:[{id:'scene', kind:'scene', hotspots:[], auto_advance:{enabled:true, delay_seconds:1}}]};
+    editor.halted = true;
+    editor.document.visuals[0].hotspots.push({id:'area'});
+    editor.changed();
+    assert.equal(editor.document.visuals[0].auto_advance.enabled, false);
+    clearTimeout(editor.timer);
+});

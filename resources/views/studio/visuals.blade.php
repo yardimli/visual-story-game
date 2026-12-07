@@ -804,6 +804,96 @@
                             </div>
                         </div>
 
+                        <fieldset
+                            x-show="visual.kind==='scene' && visual.scene_type!=='dialog'"
+                            class="space-y-3 rounded-xl border p-3"
+                        >
+                            <label class="area-checkbox"><input
+                                    type="checkbox"
+                                    :checked="!!visual.auto_advance?.enabled"
+                                    :disabled="!!visual.hotspots?.length"
+                                    @change="setAutoAdvance($event.target.checked)"
+                                ><span>Move to another scene after the description finishes</span></label>
+                            <p
+                                x-show="visual.hotspots?.length"
+                                class="text-xs text-stone-500"
+                            >Automatic advance is disabled while this scene has click areas.</p>
+                            <template x-if="visual.auto_advance?.enabled">
+                                <div class="space-y-3">
+                                    <label class="field">Destination scene<select
+                                            :value="visual.auto_advance.target_page_id + ':' + visual.auto_advance
+                                                .target_scene_id"
+                                            @change="setAutoAdvanceDestination($event.target.value)"
+                                        >
+                                            <option value="">Choose a scene</option><template
+                                                x-for="destination in pageSceneDestinations.filter(d => d.sceneId !== visual.id)"
+                                                :key="destination.key"
+                                            >
+                                                <option
+                                                    :value="destination.key"
+                                                    x-text="destination.label"
+                                                ></option>
+                                            </template>
+                                        </select></label>
+                                    <label class="field">Delay before switching (seconds)<input
+                                            type="number"
+                                            min="0"
+                                            max="3600"
+                                            step="0.1"
+                                            x-model.number="visual.auto_advance.delay_seconds"
+                                            @input="changed()"
+                                        ></label>
+                                    <p class="text-xs text-stone-500">The same delay applies when the player
+                                        fast-forwards the narration.</p>
+                                </div>
+                            </template>
+                        </fieldset>
+
+                        <fieldset
+                            x-show="visual.kind==='scene' && visual.scene_type!=='dialog'"
+                            class="space-y-3 rounded-xl border p-3"
+                        >
+                            <label class="area-checkbox"><input
+                                    type="checkbox"
+                                    :checked="!!visual.auto_advance?.enabled"
+                                    :disabled="!!visual.hotspots?.length"
+                                    @change="setAutoAdvance($event.target.checked)"
+                                ><span>Move to another scene after the description finishes</span></label>
+                            <p
+                                x-show="visual.hotspots?.length"
+                                class="text-xs text-stone-500"
+                            >Automatic advance is disabled while this scene has click areas.</p>
+                            <template x-if="visual.auto_advance?.enabled">
+                                <div class="space-y-3">
+                                    <label class="field">Destination scene<select
+                                            :value="visual.auto_advance.target_page_id + ':' + visual.auto_advance
+                                                .target_scene_id"
+                                            @change="setAutoAdvanceDestination($event.target.value)"
+                                        >
+                                            <option value="">Choose a scene</option><template
+                                                x-for="destination in pageSceneDestinations.filter(d => d.sceneId !== visual.id)"
+                                                :key="destination.key"
+                                            >
+                                                <option
+                                                    :value="destination.key"
+                                                    x-text="destination.label"
+                                                ></option>
+                                            </template>
+                                        </select></label>
+                                    <label class="field">Delay before switching (seconds)<input
+                                            type="number"
+                                            min="0"
+                                            max="3600"
+                                            step="0.1"
+                                            x-model.number="visual.auto_advance.delay_seconds"
+                                            @input="changed()"
+                                        ></label>
+                                    <p class="text-xs text-stone-500">The same delay applies when the player
+                                        fast-forwards the narration.</p>
+                                </div>
+                            </template>
+                        </fieldset>
+
                         <div class="flex items-center justify-between gap-3">
                             <h3 class="font-semibold">Scene skip rules</h3><button
                                 type="button"
@@ -1879,7 +1969,8 @@
                                     alt="First frame"
                                     class="h-40 w-full object-contain"
                                 ></div>
-                            <div x-show="video.last_frame_url"><span class="mb-1 block text-sm">Last frame</span><img
+                            <div x-show="video.last_frame_url"><span class="mb-1 block text-sm">Last
+                                    frame</span><img
                                     :src="editorDialogOpen.introVideoPicker ? ($thumbnail(video.last_frame_url || null)) :
                                         null"
                                     alt="Last frame"

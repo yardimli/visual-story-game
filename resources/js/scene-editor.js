@@ -1582,7 +1582,21 @@ export function sceneEditor(options) {
                 this.changed();
                 this.$refs.deleteVisualDialog.close();
             },
+            setAutoAdvance(enabled) {
+                this.visual.auto_advance = { delay_seconds: 1, ...this.visual.auto_advance, enabled };
+                this.changed();
+            },
+            setAutoAdvanceDestination(key) {
+                const target = this.pageSceneDestinations.find((d) => d.key === key);
+                this.visual.auto_advance.target_page_id = target?.pageId || null;
+                this.visual.auto_advance.target_scene_id = target?.sceneId || null;
+                this.changed();
+            },
             changed() {
+                for (const scene of this.document.visuals) {
+                    if (scene.auto_advance?.enabled && (scene.hotspots?.length || scene.scene_type === 'dialog'))
+                        scene.auto_advance.enabled = false;
+                }
                 this.dirty = true;
                 this.status = 'Unsaved visual changes';
                 clearTimeout(this.timer);

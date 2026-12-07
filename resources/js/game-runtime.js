@@ -1,6 +1,6 @@
 import { dialogScenes } from './dialog-scenes.js';
 import { guiThemeStyle } from './gui-theme.js';
-import { SceneMediaCache, sceneMedia } from './scene-media-cache.js';
+import { SceneMediaCache, startupScenes, startupMedia } from './scene-media-cache.js';
 import { containerVisible } from './game-geometry.js';
 import { contrastText } from './scene-colors.js';
 import { notify } from './toasts.js';
@@ -288,7 +288,48 @@ export function gameRuntime() {
                 if (!updated) break;
             }
         },
+        autoAdvanceTimer: null,
+        autoAdvanceKey: null,
+        cancelAutoAdvance() {
+            clearTimeout(this.autoAdvanceTimer);
+            this.autoAdvanceTimer = null;
+            this.autoAdvanceKey = null;
+        },
+        sceneDescriptionCompleted(key) {
+            const scene = this.displayed;
+            const settings = scene?.auto_advance;
+            if (
+                key !== this.previewPageId + ':' + this.previewId ||
+                !settings?.enabled ||
+                scene.hotspots?.length ||
+                scene.scene_type === 'dialog' ||
+                this.autoAdvanceKey === key
+            )
+                return;
+            this.autoAdvanceKey = key;
+            const valid = () =>
+                this.preview &&
+                this.autoAdvanceKey === key &&
+                key === this.previewPageId + ':' + this.previewId &&
+                this.displayed?.auto_advance?.enabled &&
+                !this.displayed?.hotspots?.length;
+            const wait = () => {
+                if (!valid()) return;
+                if (this.narrationSpeaking || this.sceneTransition || this.introVideo) {
+                    this.autoAdvanceTimer = setTimeout(wait, 50);
+                    return;
+                }
+                this.autoAdvanceTimer = setTimeout(
+                    () => {
+                        if (valid()) this.transitionScene(settings.target_scene_id, settings.target_page_id);
+                    },
+                    Math.max(0, Number(settings.delay_seconds ?? 1)) * 1000,
+                );
+            };
+            wait();
+        },
         prepareSceneIntro() {
+            this.cancelAutoAdvance();
             if (this.displayed?.scene_type === 'dialog') {
                 this.sceneIntroText = '';
                 this.beginDialogScene();
@@ -299,6 +340,7 @@ export function gameRuntime() {
             const key = this.previewPageId + ':' + this.previewId;
             this.sceneIntroText = this.seenSceneIntros[key] ? '' : this.displayed?.description || '';
             this.seenSceneIntros[key] = true;
+            if (!this.sceneIntroText.trim()) this.sceneDescriptionCompleted(key);
         },
         dialogSettings: {},
         get dialogCloseLabel() {
@@ -1036,6 +1078,7 @@ export function gameRuntime() {
             }
         },
         clearSceneTransition() {
+            this.cancelAutoAdvance();
             mediaCache.cancel();
             this.transitionRequest++;
             clearTimeout(this.transitionTimer);
@@ -1071,16 +1114,16 @@ export function gameRuntime() {
             }
             return { pageId, sceneId };
         },
-        preloadScene(scene) {
+        preloadScene(scene, scenes = null) {
             if (typeof document !== 'undefined' && typeof fetch === 'function') {
                 if (this.soundPlayer) this.soundPlayer.resolveUrl = (url) => mediaCache.url(url);
                 const request = this.transitionRequest;
-                return mediaCache.load(sceneMedia(this, scene), (progress) => {
+                return mediaCache.load(startupMedia(this, scenes || [scene]), (progress) => {
                     if (request === this.transitionRequest) this.sceneLoadProgress = progress;
                 });
             }
             if (typeof Image === 'undefined') return null;
-            const ids = [
+            const ids = (scenes || [scene]).flatMap((scene) => [
                 scene.asset_id,
                 ...(scene.hotspots || []).flatMap((h) => [
                     h.overlay_asset_id,
@@ -1088,7 +1131,7 @@ export function gameRuntime() {
                     this.gameObjects.find((o) => o.id === h.object_id)?.asset_id,
                     this.gameObjects.find((o) => o.id === this.placedObjects[h.id])?.asset_id,
                 ]),
-            ];
+            ]);
             return Promise.all(
                 [...new Set(ids.map((id) => this.asset(id)?.url).filter(Boolean))].map(
                     (url) =>
@@ -1280,6 +1323,7 @@ export function gameRuntime() {
             this.inventory = this.previewInventoryItems
                 .filter((item) => initialItems.includes(item.id))
                 .map((item) => ({ ...JSON.parse(JSON.stringify(item)), inventoryId: 'test:' + item.id }));
+            const startup = startupScenes(this, this.previewPageId, this.previewId);
             const entry = this.resolveSceneEntry(this.previewPageId, this.previewId);
             this.previewPageId = entry.pageId;
             this.previewId = entry.sceneId;
@@ -1293,7 +1337,7 @@ export function gameRuntime() {
                 this.beginScenePresentation(skipFirstVideo);
                 if (!this.introVideo) this.initialSceneLoading = false;
             };
-            const loading = this.preloadScene(this.displayed);
+            const loading = this.preloadScene(this.displayed, startup);
             if (loading) {
                 this.cancelDialogScene();
                 this.sceneTransition = true;

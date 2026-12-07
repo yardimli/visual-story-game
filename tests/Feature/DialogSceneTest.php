@@ -17,6 +17,23 @@ class DialogSceneTest extends TestCase {
   $doc=['visuals'=>[['id'=>(string)Str::uuid(),'name'=>'Conversation','kind'=>'scene','scene_type'=>'dialog','asset_id'=>null,'prompt'=>'Forest','description'=>'Should not appear','hotspots'=>[],'dialog_frames'=>[$frame]]]];
   return [$s,$p,$c,$a,$doc];
  }
+ public function test_normal_scene_auto_advance_validates_destination_delay_and_disables_with_areas():void {
+  [$s,$p,$c,$a,$doc]=$this->setupDialog();
+  $scene=&$doc['visuals'][0];$scene['scene_type']='normal';unset($scene['dialog_frames']);
+  $target=$scene;$target['id']=(string)Str::uuid();$target['name']='Next';$doc['visuals'][]=$target;
+  $scene['auto_advance']=['enabled'=>true,'target_page_id'=>$p->id,'target_scene_id'=>$target['id']];
+  $save=fn($document)=>$this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$document]);
+  $save($doc)->assertOk();
+  $this->assertSame(1,$p->fresh()->visual_document['visuals'][0]['auto_advance']['delay_seconds']);
+  $scene['auto_advance']['delay_seconds']=-1;$save($doc)->assertUnprocessable();
+  $scene['auto_advance']['delay_seconds']=2;
+  $scene['auto_advance']['target_scene_id']=(string)Str::uuid();$save($doc)->assertUnprocessable();
+  $scene['auto_advance']['target_scene_id']=$target['id'];
+  $scene['hotspots']=[['id'=>(string)Str::uuid(),'label'=>'Look','overlay'=>false,'action'=>'examine','description'=>'Look around','x'=>0,'y'=>0,'width'=>0.1,'height'=>0.1]];
+  $save($doc)->assertOk();
+  $this->assertFalse($p->fresh()->visual_document['visuals'][0]['auto_advance']['enabled']);
+ }
+
  public function test_dialog_round_trips_with_references_audio_drafts_and_player():void {
   [$s,$p,$c,$a,$doc]=$this->setupDialog();
   $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertOk();

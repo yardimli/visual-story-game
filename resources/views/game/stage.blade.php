@@ -80,7 +80,7 @@
             :class="['scene-transition-' + transitionPhase, { 'initial-scene-loading': initialSceneLoading }]"
             role="status"
             aria-live="polite"
-            aria-label="Loading scene"
+            :aria-label="initialSceneLoading ? 'Loading game' : 'Loading scene'"
             @click.stop
             @pointerdown.stop
         >
@@ -92,7 +92,9 @@
                     class="scene-loading-spinner"
                     aria-hidden="true"
                 ></span>
-                <span x-text="'Loading scene... ' + sceneLoadProgress.percent + '%' "></span>
+                <span
+                    x-text="(initialSceneLoading ? 'Loading game... ' : 'Loading scene... ') + sceneLoadProgress.percent + '%' "
+                ></span>
                 <div
                     class="scene-loading-track"
                     role="progressbar"
@@ -186,15 +188,17 @@
                                     ></template></button></template>
                     </div>
                     @include('game.dialog-scene')
-                    @include('game.description', [
-                        'text' => "preview && !sceneTransition && !introVideo ? sceneIntroText : ''",
-                        'position' => "displayed?.description_position || 'top'",
-                        'identity' => "previewPageId+':'+previewId",
-                        'extraClass' => 'scene-narration',
-                        'sceneIndependent' => true,
-                        'actionButtons' => true,
-                        'persistent' => true,
-                    ])
+                    <div @description-complete.stop="sceneDescriptionCompleted($event.detail.key)">
+                        @include('game.description', [
+                            'text' => "preview && !sceneTransition && !introVideo ? sceneIntroText : ''",
+                            'position' => "displayed?.description_position || 'top'",
+                            'identity' => "previewPageId+':'+previewId",
+                            'extraClass' => 'scene-narration',
+                            'sceneIndependent' => true,
+                            'actionButtons' => true,
+                            'persistent' => true,
+                        ])
+                    </div>
                     <div
                         x-show="!modal"
                         @description-complete="descriptionCompleted($event.detail.key)"

@@ -930,3 +930,63 @@ test('switch opt-in presents changed text and alternate action immediately', () 
         assert.equal(p.buttonLabel(h), 'Lie down');
     } finally { p.destroy(); globalThis.window = old; }
 });
+
+
+test('startup waits for the entire remaining story before presenting the first scene', async () => {
+    const player = gameRuntime();
+    const scene = id => ({id, kind: 'scene', hotspots: []});
+    player.editorPageId = 1;
+    player.document = {visuals: [scene('early'), scene('start')]};
+    player.previewPages = [{id: 1, visuals: []}, {id: 2, visuals: [scene('later')]}];
+    player.inventoryItems = [];
+    player.flagDefinitions = [];
+    let finish, presented = false, requested;
+    player.preloadScene = (first, scenes) => {
+        requested = scenes.map(s => s.id);
+        return new Promise(resolve => { finish = resolve; });
+    };
+    player.beginScenePresentation = () => { presented = true; };
+    player.startPreview([], '1:start');
+    assert.deepEqual(requested, ['start', 'later']);
+    assert.equal(presented, false);
+    assert.equal(player.initialSceneLoading, true);
+    finish();
+    await Promise.resolve();
+    assert.equal(presented, true);
+    assert.equal(player.initialSceneLoading, false);
+    player.closePreview();
+});
+
+
+test('automatic scene advance waits for speech then the configured delay, including fast-forward', t => {
+    t.mock.timers.enable({apis:['setTimeout']});
+    const p = gameRuntime();
+    p.editorPageId = p.previewPageId = 1;
+    p.previewId = 'start';p.preview = true;
+    const scene = {id:'start', kind:'scene', hotspots:[], auto_advance:{enabled:true, target_page_id:2, target_scene_id:'end'}};
+    p.document = {visuals:[scene]};
+    p.soundPlayer = {speaking:true};
+    const moves = [];
+    p.transitionScene = (...args) => moves.push(args);
+    p.sceneDescriptionCompleted('1:start');
+    t.mock.timers.tick(5000);
+    assert.equal(moves.length,0);
+    p.soundPlayer.speaking = false;
+    t.mock.timers.tick(50);
+    t.mock.timers.tick(999);
+    assert.equal(moves.length,0);
+    t.mock.timers.tick(1);
+    assert.deepEqual(moves, [['end',2]]);
+    p.cancelAutoAdvance();moves.length=0;
+    scene.auto_advance.delay_seconds=2;
+    p.sceneDescriptionCompleted('1:start'); // audio already stopped by fast-forward
+    p.sceneDescriptionCompleted('1:start'); // repeated completion must not restart timer
+    t.mock.timers.tick(1999);assert.equal(moves.length,0);
+    t.mock.timers.tick(1);assert.equal(moves.length,1);
+    p.cancelAutoAdvance();moves.length=0;
+    p.sceneDescriptionCompleted('1:start');p.cancelAutoAdvance();
+    t.mock.timers.tick(3000);assert.equal(moves.length,0);
+    scene.hotspots=[{id:'area'}];
+    p.sceneDescriptionCompleted('1:start');
+    t.mock.timers.tick(3000);assert.equal(moves.length,0);
+});

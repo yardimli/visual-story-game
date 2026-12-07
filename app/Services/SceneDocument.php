@@ -25,8 +25,13 @@ class SceneDocument {
    foreach(['x','y','width','height'] as $axis)$stateRules[$path.'.'.$axis]='required_with:'.$path.'|numeric|min:'.(in_array($axis,['width','height'])?'0.005':'0').'|max:1';
   }
   $v=Validator::make($document,$stateRules+[
-   'visuals'=>'present|array|max:100', 'visuals.*'=>'array:scene_type,dialog_frames,dialog_layout,id,name,kind,intro_video_id,intro_video_repeat,intro_video_pause_music,music_mode,music_id,music_loop,action_sound_id,sound_id,sound_volume,sound_loop,asset_id,prompt,video_prompt,hotspots,actions,description,description_position,skip_rules,dialog_background,dialog_border,dialog_footer',
+   'visuals'=>'present|array|max:100', 'visuals.*'=>'array:auto_advance,scene_type,dialog_frames,dialog_layout,id,name,kind,intro_video_id,intro_video_repeat,intro_video_pause_music,music_mode,music_id,music_loop,action_sound_id,sound_id,sound_volume,sound_loop,asset_id,prompt,video_prompt,hotspots,actions,description,description_position,skip_rules,dialog_background,dialog_border,dialog_footer',
    'visuals.*.id'=>'required|uuid|distinct','visuals.*.name'=>'required|string|max:160','visuals.*.kind'=>'required|in:scene,object',
+   'visuals.*.auto_advance'=>'sometimes|array:enabled,delay_seconds,target_page_id,target_scene_id',
+   'visuals.*.auto_advance.enabled'=>'required_with:visuals.*.auto_advance|boolean',
+   'visuals.*.auto_advance.delay_seconds'=>'sometimes|numeric|min:0|max:3600',
+   'visuals.*.auto_advance.target_page_id'=>'nullable|integer',
+   'visuals.*.auto_advance.target_scene_id'=>'nullable|uuid',
    'visuals.*.scene_type'=>'sometimes|in:normal,dialog',
    'visuals.*.dialog_layout'=>'sometimes|array:name_format,name_position,portrait_position,characters',
    'visuals.*.dialog_layout.name_format'=>'sometimes|in:name,full_name',
@@ -129,6 +134,10 @@ class SceneDocument {
   ])->validate();
   $v=$this->restoreListOrder($v,$document);
   foreach($v['visuals'] as &$dialogVisual) {
+   if(isset($dialogVisual['auto_advance'])) {
+    $dialogVisual['auto_advance']['delay_seconds']??=1;
+    if($dialogVisual['kind']!=='scene' || count($dialogVisual['hotspots']) || ($dialogVisual['scene_type']??'normal')==='dialog')$dialogVisual['auto_advance']['enabled']=false;
+   }
    if(($dialogVisual['scene_type']??'normal')==='dialog') {
     if($dialogVisual['kind']!=='scene')$this->invalid('Only scenes can contain dialog.');
     $dialogVisual['hotspots']=[];$dialogVisual['description']='';
@@ -152,6 +161,8 @@ class SceneDocument {
   // Drafts may have unfinished interaction links; supplied links must still be valid.
   foreach($visuals as $visual) {
    if($visual['kind']!=='scene' && !empty($visual['skip_rules']))$this->invalid('Only scenes can have skip rules.');
+   $advance=$visual['auto_advance']??[];
+   if(!empty($advance['enabled']) && !collect($pageVisuals->get($advance['target_page_id']??null,[]))->contains(fn($scene)=>$scene['id']===($advance['target_scene_id']??null) && $scene['kind']==='scene' && $scene['id']!==$visual['id']))$this->invalid('Choose another scene in this story for automatic advance.');
    $skipIds=[];
    foreach($visual['skip_rules']??[] as $rule){
     if(in_array($rule['id'],$skipIds,true))$this->invalid('Duplicate scene skip rule ID.');$skipIds[]=$rule['id'];
