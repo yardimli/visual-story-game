@@ -80,18 +80,35 @@ class CharacterController extends Controller
     public function draft(Request $request, Story $story, StoryCharacter $character, ImageDrafts $drafts)
     {
         $this->owner($request, $story, $character);
-        $data = $request->validate(['revision' => 'required|integer', 'page_id' => ['required', 'integer', Rule::exists('story_pages', 'id')->where('story_id', $story->id)], 'label' => 'required|string|max:160']);
+        $data = $request->validate(['revision' => 'required|integer', 'page_id' => ['required', 'integer', Rule::exists('story_pages', 'id')->where('story_id', $story->id)], 'label' => 'required|string|max:160','set_id'=>'sometimes|nullable|string|max:80','view_key'=>'sometimes|nullable|string|max:80','prompt'=>'sometimes|nullable|string|max:2000']);
         return DB::transaction(function () use ($story, $character, $drafts, $data) {
             $record = StoryCharacter::whereKey($character->id)->lockForUpdate()->firstOrFail();
             abort_if($record->revision !== $data['revision'], 409, 'This character changed elsewhere. Reload before preparing a view.');
-            $views = $record->views ?? []; abort_if(count($views) >= 16, 422, 'A character can have up to 16 views.');
+            $views = $record->views ?? [];
+            $sets=$record->sets;$setIndex=null;$viewIndex=null;
+            if($sets!==null){
+                $setIndex=isset($data['set_id'])?collect($sets)->search(fn($set)=>$set['id']===$data['set_id']):0;
+                abort_if($setIndex===false || !isset($sets[$setIndex]),422,'Choose an existing appearance set.');
+                $viewIndex=collect($sets[$setIndex]['views'])->search(fn($view)=>isset($data['view_key'])?$view['key']===$data['view_key']:strcasecmp($view['label'],$data['label'])===0);
+                abort_if(isset($data['view_key']) && $viewIndex===false,422,'Choose an existing character view.');
+                abort_if($viewIndex===false && count($sets[$setIndex]['views'])>=96,422,'This set already has 96 views.');
+            }else abort_if(count($views)>=16,422,'A character can have up to 16 views.');
             $resolved = collect(app(CharacterLibrary::class)->present($story))->firstWhere('id', $record->id);
             $references = array_values(array_unique(array_filter(array_column($resolved['views'], 'asset_id'))));
+            if($sets!==null)$references=array_values(array_filter([$resolved['original']['asset_id']??null]));
             $page = $story->pages()->findOrFail($data['page_id']);
-            $image = $drafts->save($story, $page, ['name' => mb_substr($record->name.' · '.$data['label'], 0, 160), 'model' => $story->image_model ?? '', 'prompt' => 'Create a character reference view of '.$record->name.'. View: '.$data['label'].'. Appearance: '.$record->description.'. Use a simple neutral background and preserve the identity in the supplied reference views. Show only this character with clearly readable features. Story visual direction: '.$story->style, 'references' => $references]);
+            $image = $drafts->save($story, $page, ['name' => mb_substr($record->name.' · '.$data['label'], 0, 160), 'model' => $story->image_model ?? '', 'prompt' => 'Create a character reference view of '.$record->name.'. View: '.($data['prompt']??$data['label']).($sets!==null?'. Appearance set: '.$sets[$setIndex]['modifier']:'').'. Appearance: '.$record->description.'. Use a simple neutral background and preserve the identity in the supplied reference views. Show only this character with clearly readable features. Story visual direction: '.$story->style, 'references' => $references]);
             $image->update(['category' => 'characters']);
-            $views[] = ['label' => $data['label'], 'image_id' => $image->id];
-            $record->update(['views' => $views, 'revision' => $record->revision + 1]);
+            if($sets!==null){
+                if($viewIndex===false){$sets[$setIndex]['views'][]=['key'=>'additional_'.Str::uuid(),'label'=>$data['label'],'group'=>'Additional','prompt'=>$data['prompt']??$data['label']];$viewIndex=count($sets[$setIndex]['views'])-1;}
+                $sets[$setIndex]['views'][$viewIndex]['image_id']=$image->id;
+                unset($sets[$setIndex]['views'][$viewIndex]['asset_id']);
+                if(isset($data['prompt']))$sets[$setIndex]['views'][$viewIndex]['prompt']=$data['prompt'];
+                $record->update(['sets'=>$sets,'revision'=>$record->revision+1]);
+            }else{
+                $views[] = ['label' => $data['label'], 'image_id' => $image->id];
+                $record->update(['views' => $views, 'revision' => $record->revision + 1]);
+            }
             return response()->json(['url' => route('images.studio', [$story, $page, 'image' => $image->id, 'open' => 1])], 201);
         });
     }

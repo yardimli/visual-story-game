@@ -1,8 +1,8 @@
 <section
     x-data="characterLibrary(@js(['url' => route('characters.index', $story), 'speechUrl' => url('/stories/' . $story->id . '/audio/voices'), 'uploadUrl' => route('assets.store', $story), 'pageId' => $page->id, 'model' => $story->image_model]))"
     class="space-y-5"
-    @input.stop="dirty=true"
-    @change.stop
+    @input.stop="changed($event)"
+    @change.stop="changed($event)"
 >
     <header class="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -55,7 +55,8 @@
     <p
         x-show="dirty"
         class="text-xs text-amber-700"
-    >Unsaved changes — saved before rendering or leaving this screen.</p>
+        x-text="saving ? 'Saving…' : error ? 'Changes not saved. Fix the error or click Save character to retry.' : 'Changes will save automatically…'"
+    ></p>
     <div
         x-show="!draft"
         class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
@@ -123,7 +124,7 @@
             </nav>
             <fieldset
                 x-show="currentSet"
-                :disabled="busy || batchRendering"
+                :disabled="(busy && !saving) || batchRendering"
                 class="space-y-4 rounded-xl border p-4"
             >
                 <legend class="px-2 font-semibold">Original character</legend>
@@ -182,7 +183,7 @@
                                 x-show="draft.speech_model"
                             >Voice<select
                                     x-model="draft.speech_voice"
-                                    @change="dirty=true"
+                                    @change="changed()"
                                     :disabled="!speechVoices.length"
                                 >
                                     <template
@@ -329,7 +330,7 @@
                     >
                         <h3 class="font-serif text-xl">Appearance set and additional poses</h3>
                         <fieldset
-                            :disabled="busy || batchRendering"
+                            :disabled="(busy && !saving) || batchRendering"
                             class="space-y-3 rounded-xl border p-4"
                         >
                             <label class="field">Set name<input
@@ -406,7 +407,7 @@
                                                 type="checkbox"
                                                 x-model="selected"
                                                 :value="view.key"
-                                                :disabled="busy || batchRendering || pending(view)"
+                                                :disabled="(busy && !saving) || batchRendering || pending(view)"
                                             ><span x-text="view.label"></span></label>
                                         <button
                                             type="button"
@@ -430,14 +431,14 @@
                                         <label class="field">Reference name<input
                                                 x-model="view.label"
                                                 maxlength="160"
-                                                :disabled="busy || batchRendering || pending(view)"
+                                                :disabled="(busy && !saving) || batchRendering || pending(view)"
                                             ></label>
                                         <label class="field">Pose / expression prompt
                                             <textarea
                                                 x-model="view.prompt"
                                                 rows="4"
                                                 maxlength="2000"
-                                                :disabled="busy || batchRendering || pending(view)"
+                                                :disabled="(busy && !saving) || batchRendering || pending(view)"
                                             ></textarea>
                                         </label>
                                         <p

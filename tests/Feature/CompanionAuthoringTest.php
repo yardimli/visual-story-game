@@ -107,6 +107,45 @@ class CompanionAuthoringTest extends TestCase
         $this->assertDatabaseHas('video_generations',['story_id'=>$this->story->id,'status'=>'draft','engine'=>'minimax_h3_reference']);
     }
 
+    public function test_multiple_character_views_attach_to_sets_in_one_review_without_rendering(): void
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+        $characters=[];
+        foreach(['Ingrid','Oyvind'] as $name)$characters[]=app(\App\Services\CharacterSets::class)->save($this->story,['revision'=>0,'name'=>$name,'description'=>'Canonical face','sets'=>[['id'=>'default','name'=>'Default','modifier'=>'Original clothing','views'=>app(\App\Services\CharacterSets::class)->presets()]]]);
+        $commands=[];
+        foreach([$characters[0],$characters[1],$characters[0]] as $i=>$character)$commands[]=['scope'=>'editor_action','fields'=>['operation'=>'character.view','targets'=>['character'=>$character->id],'input'=>['page_id'=>$this->page->id,'label'=>$i===2?'Three-quarter portrait':'Front portrait','set_id'=>'default','prompt'=>'Focus on the face, soft lighting']]];
+        $message=$this->proposal($commands);
+        $this->assertSame([0,1,2],array_column($message->proposal['_review']['items'],'id'));
+        $this->assertDatabaseCount('image_generations',0);
+        $this->apply($message,[0,1,2])->assertOk();
+        $this->assertDatabaseCount('image_generations',3);
+        foreach($characters as $character){
+            $view=collect($character->fresh()->sets[0]['views'])->firstWhere('key','portrait_front');
+            $image=\App\Models\ImageGeneration::findOrFail($view['image_id']);
+            $this->assertSame('draft',$image->status);
+            $this->assertStringContainsString('Focus on the face',$image->payload['prompt']);
+        }
+        $this->assertNotEmpty(collect($characters[0]->fresh()->sets[0]['views'])->firstWhere('key','portrait_three_quarter')['image_id']);
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
+    }
+
+    public function test_character_view_batch_rejects_stale_review_before_writing_and_supports_subset(): void
+    {
+        $characters=[];$commands=[];
+        foreach(['Ingrid','Oyvind'] as $name){
+            $character=app(\App\Services\CharacterProfiles::class)->save($this->story,['revision'=>0,'name'=>$name,'views'=>[]]);$characters[]=$character;
+            $commands[]=['scope'=>'editor_action','fields'=>['operation'=>'character.view','targets'=>['character'=>$character->id],'input'=>['page_id'=>$this->page->id,'label'=>'Front portrait']]];
+        }
+        $message=$this->proposal($commands);
+        $characters[1]->update(['revision'=>2]);
+        $this->apply($message,[0,1])->assertUnprocessable();
+        $this->assertDatabaseCount('image_generations',0);
+        $message=$this->proposal($commands);
+        $this->apply($message,[1])->assertOk();
+        $this->assertCount(0,$characters[0]->fresh()->views);
+        $this->assertCount(1,$characters[1]->fresh()->views);
+    }
+
     public function test_manual_commands_prepare_character_view_edit_image_and_reorder_pages(): void
     {
         $character=app(\App\Services\CharacterProfiles::class)->save($this->story,['name'=>'Visitor','views'=>[],'revision'=>0]);

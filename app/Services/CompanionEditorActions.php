@@ -14,7 +14,7 @@ class CompanionEditorActions
         'scene.save' => ['SceneController', 'update', 'page', 'document:{visuals:[complete page visuals]}; preserves the manual editor deletion/link cleanup'],
         'inventory.save' => ['InventoryController', 'update', '', 'items (complete inventory objects including actions)'],
         'page.structure' => ['StudioController', 'structure', '', 'action:add|insert|up|down|remove, page_id for all except add'],
-        'character.view' => ['CharacterController', 'draft', 'character', 'page_id,label; prepare and attach an unrendered character view'],
+        'character.view' => ['CharacterController', 'draft', 'character', 'page_id,label,optional set_id,view_key,prompt; attach unrendered view; multiple character.view actions allowed per review'],
         'character.delete' => ['CharacterController', 'destroy', 'character', 'Delete this character profile'],
         'flags.rename' => ['StoryStateController', 'rename', 'flag', 'key,label; renames references throughout the game'],
         'flags.delete' => ['StoryStateController', 'destroy', 'flag', 'Delete flag and clean its references'],
@@ -60,6 +60,7 @@ class CompanionEditorActions
     public function reviewTitle(array $data): string
     {
         $operation=$data['operation'];
+        if($operation==='character.view')return 'Character portrait / '.(\App\Models\StoryCharacter::find($data['targets']['character'])?->name??'Character').' / '.($data['input']['label']??'View');
         if(in_array($operation,['image.draft','video.edit'],true))return 'Save '.($operation==='image.draft'?'image':'video').' draft (new version if already submitted)';
         $paid=str_ends_with($operation,'.generate') || $operation==='image.retry' || ($operation==='extraction.output' && ($data['input']['action']??null)==='generate');
         $prefix=$paid?'Start generation (uses credits)':(str_contains($operation,'delete')?'Delete':(str_contains($operation,'publish')?'Change public access':'Update editor'));
@@ -138,6 +139,24 @@ class CompanionEditorActions
         // A retry of the same approved generation uses the same request key.
         $data['input']['request_key'] ??= (string) Str::uuid();
         return $data;
+    }
+
+    public function applyCharacterViews(Story $story, array $commands): array
+    {
+        // Check all snapshots before any writes, including multiple views of one character.
+        foreach($commands as $data){
+            if($data['operation']!=='character.view')$this->invalid('Only character views can be batched.');
+            $resolved=$this->resolve($story,$data['operation'],$data['targets'],true);
+            if(!hash_equals($data['fingerprint'],$this->fingerprint($story,$resolved)))$this->invalid('The character or story changed. Ask for a fresh proposal.');
+        }
+        $results=[];
+        foreach($commands as $data){
+            // Earlier approved views may have incremented this same character's revision.
+            $data['fingerprint']=$this->fingerprint($story,$this->resolve($story,$data['operation'],$data['targets'],true));
+            unset($data['input']['revision']);
+            $results[]=$this->apply($story,$data);
+        }
+        return $results;
     }
 
     public function apply(Story $story, array $data): array

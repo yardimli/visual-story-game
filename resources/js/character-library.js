@@ -5,6 +5,7 @@ import { imageModelLabel, rememberedModel, rememberModel } from './model-prefere
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
 export function characterLibrary(options) {
+    let saveInFlight = null;
     return {
         characters: [],
         assets: [],
@@ -17,6 +18,10 @@ export function characterLibrary(options) {
         batchRendering: false,
         loading: false,
         dirty: false,
+        saving: false,
+        editVersion: 0,
+        autosaveTimer: null,
+        disposed: false,
         error: '',
         notice: '',
         uploadProgress: '',
@@ -79,9 +84,37 @@ export function characterLibrary(options) {
             window.addEventListener('beforeunload', this.beforeUnload);
         },
         destroy() {
+            this.disposed = true;
+            clearTimeout(this.autosaveTimer);
             clearInterval(this.timer);
             window.removeEventListener('beforeunload', this.beforeUnload);
             if (window.vsgCharacters === this) delete window.vsgCharacters;
+        },
+        changed(event = null) {
+            // Search, render settings and new-set dialog fields are not saved character fields.
+            if (
+                event &&
+                !/^(draft\.|currentSet\.|view\.)/.test(
+                    event.target.getAttribute('x-model') || event.target.getAttribute('x-model.number') || '',
+                )
+            )
+                return;
+            if (!this.draft) return;
+            this.editVersion++;
+            this.dirty = true;
+            this.notice = '';
+            this.scheduleSave();
+        },
+        scheduleSave() {
+            clearTimeout(this.autosaveTimer);
+            if (this.disposed) return;
+            this.autosaveTimer = setTimeout(async () => {
+                if (this.busy || this.batchRendering) {
+                    this.scheduleSave();
+                    return;
+                }
+                await this.save();
+            }, 500);
         },
         async loadSpeechModels() {
             if (!options.speechUrl) return;
@@ -97,7 +130,7 @@ export function characterLibrary(options) {
         },
         changeSpeechModel() {
             this.draft.speech_voice = this.speechVoices[0] || '';
-            this.dirty = true;
+            this.changed();
         },
         changeModel() {
             rememberModel('vsg-image-model', this.model);
@@ -227,9 +260,26 @@ export function characterLibrary(options) {
             return result;
         },
         async save() {
+            clearTimeout(this.autosaveTimer);
+            if (saveInFlight) {
+                if (!(await saveInFlight)) return false;
+                return this.dirty ? this.save() : true;
+            }
+            saveInFlight = this.persist();
+            let saved;
+            try {
+                saved = await saveInFlight;
+            } finally {
+                saveInFlight = null;
+            }
+            return saved && this.dirty ? this.save() : saved;
+        },
+        async persist() {
             if (!this.draft || !this.dirty) return true;
             if (this.busy) return false;
             this.busy = true;
+            this.saving = true;
+            const version = this.editVersion;
             this.error = '';
             try {
                 const original = this.draft.original || {};
@@ -254,20 +304,22 @@ export function characterLibrary(options) {
                         })),
                     },
                 );
-                Object.assign(this.draft, data);
-                this.dirty = false;
-                await this.load();
-                this.notice = 'Character saved.';
+                Object.assign(this.draft, { id: data.id, revision: data.revision });
+                this.dirty = this.editVersion !== version;
+                if (!this.dirty) await this.load();
+                this.notice = this.dirty ? '' : 'All changes saved.';
+                if (this.dirty) this.scheduleSave();
                 return true;
             } catch (error) {
                 this.error = error.message;
                 return false;
             } finally {
                 this.busy = false;
+                this.saving = false;
             }
         },
         async flush() {
-            if (this.busy || this.batchRendering) return false;
+            if ((this.busy && !this.saving) || this.batchRendering) return false;
             return this.save();
         },
         async render(view = null, batch = false) {

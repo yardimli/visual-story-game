@@ -53,9 +53,9 @@ class CompanionChanges {
     continue;
    }
    if($scope==='editor_action'){
-    if(count($requests)!==1)$this->invalid('Submit an editor action by itself so its full operation is reviewed together.');
+    if(count($requests)!==1 && collect($requests)->contains(fn($r)=>($r['scope']??'')!=='editor_action' || ($r['fields']['operation']??'')!=='character.view'))$this->invalid('Only character view drafts can be combined as editor actions in one review.');
     $fields=app(CompanionEditorActions::class)->prepare($story,$request['fields']??[]);
-    $items[]=['id'=>0,'scope'=>$scope,'title'=>app(CompanionEditorActions::class)->reviewTitle($fields),'before'=>null,'after'=>$fields];continue;
+    $items[]=['id'=>count($items),'scope'=>$scope,'title'=>app(CompanionEditorActions::class)->reviewTitle($fields),'before'=>null,'after'=>$fields];continue;
    }
    if(in_array($scope,['create_character','character'])){
     $character=$scope==='character'?\App\Models\StoryCharacter::where('story_id',$story->id)->whereKey($request['character_id']??null)->first():null;
@@ -191,6 +191,11 @@ class CompanionChanges {
    $all=collect($review['items'])->keyBy('id');$items=[];sort($selected);
    foreach($selected as $id){if(!$all->has($id))$this->invalid('Unknown selected change.');$items[]=$all[$id];}
    foreach($items as $item)if(isset($item['depends_on'])&&!in_array($item['depends_on'],$selected,true))$this->invalid('Select the object preparation before opening its image workspace.');
+   if(count($items)>1 && collect($items)->every(fn($item)=>$item['scope']==='editor_action' && $item['after']['operation']==='character.view')){
+    $actions=app(CompanionEditorActions::class);$results=$actions->applyCharacterViews($s,array_column($items,'after'));
+    $s->revision++;$s->save();
+    return ['revision'=>$s->revision,'navigate'=>route('stories.edit',['story'=>$s,'tab'=>'characters']),'message'=>'Character image drafts added.','result'=>['drafts'=>$results]];
+   }
    if(count($items)===1&&$items[0]['scope']==='editor_action'){
     $result=app(CompanionEditorActions::class)->apply($s,$items[0]['after']);
     $s->revision++;$s->save();

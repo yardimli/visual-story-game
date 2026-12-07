@@ -171,13 +171,82 @@ test('dialogue audio uses speaker defaults and otherwise inherits story voice se
     assert.deepEqual(args, ['Welcome', 'scene', editor.audioSettings.voices.scene]);
 });
 
-
 test('adding any click area unchecks scene automatic advance', () => {
     const editor = sceneEditor({});
-    editor.document = {visuals:[{id:'scene', kind:'scene', hotspots:[], auto_advance:{enabled:true, delay_seconds:1}}]};
+    editor.document = {
+        visuals: [{ id: 'scene', kind: 'scene', hotspots: [], auto_advance: { enabled: true, delay_seconds: 1 } }],
+    };
     editor.halted = true;
-    editor.document.visuals[0].hotspots.push({id:'area'});
+    editor.document.visuals[0].hotspots.push({ id: 'area' });
     editor.changed();
     assert.equal(editor.document.visuals[0].auto_advance.enabled, false);
     clearTimeout(editor.timer);
+});
+
+test('character input changes debounce into an automatic save without rendering', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const state = library();
+    await state.createCharacter();
+    const writes = [];
+    state.request = async (path, method, body) => {
+        writes.push(body);
+        return { id: 'character', revision: writes.length };
+    };
+    state.load = async () => {};
+    state.draft.name = 'Ingrid';
+    state.changed();
+    t.mock.timers.tick(300);
+    state.draft.full_name = 'Ingrid Vale';
+    state.changed();
+    t.mock.timers.tick(499);
+    assert.equal(writes.length, 0);
+    t.mock.timers.tick(1);
+    await state.flush();
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].full_name, 'Ingrid Vale');
+    assert.equal(state.dirty, false);
+    assert.equal(state.notice, 'All changes saved.');
+});
+
+test('edits during a character save are retained and saved with the returned revision', async () => {
+    const state = library();
+    await state.createCharacter();
+    let finish;
+    const writes = [];
+    state.request = async (path, method, body) => {
+        writes.push(body);
+        if (writes.length === 1)
+            await new Promise((resolve) => {
+                finish = resolve;
+            });
+        return { id: 'character', revision: writes.length, name: body.name };
+    };
+    state.load = async () => {};
+    const saving = state.save();
+    state.draft.name = 'Updated while saving';
+    state.changed();
+    finish();
+    assert.equal(await saving, true);
+    assert.equal(writes.length, 2);
+    assert.equal(writes[1].revision, 1);
+    assert.equal(writes[1].name, 'Updated while saving');
+    assert.equal(state.draft.name, 'Updated while saving');
+    assert.equal(state.dirty, false);
+});
+
+test('failed autosave keeps character edits available for retry', async () => {
+    const state = library();
+    await state.createCharacter();
+    state.request = async () => {
+        throw new Error('Network unavailable');
+    };
+    state.draft.name = 'Keep this name';
+    assert.equal(await state.save(), false);
+    assert.equal(state.dirty, true);
+    assert.equal(state.draft.name, 'Keep this name');
+    assert.equal(state.error, 'Network unavailable');
+    state.request = async () => ({ id: 'character', revision: 1 });
+    state.load = async () => {};
+    assert.equal(await state.save(), true);
+    assert.equal(state.dirty, false);
 });
