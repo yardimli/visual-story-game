@@ -538,6 +538,33 @@ export function sceneEditor(options) {
                 };
             },
 
+            captioning: {},
+            async retryCaption(job) {
+                if (this.captioning[job.id]) return;
+                const asset = this.assets.find((item) => item.id === Number(job.asset_ids?.[0]));
+                if (!asset) return;
+                this.captioning[job.id] = true;
+                this.error = '';
+                try {
+                    const data = await this.request(`${asset.update_url || asset.url}/caption`, 'POST', {
+                        model: rememberedModel('vsg-writing-model', options.writingModel || ''),
+                    });
+                    this.assets = this.assets.map((item) =>
+                        item.id === asset.id ? { ...item, caption: data.caption } : item,
+                    );
+                    this.jobs = this.jobs.map((item) =>
+                        item.id === job.id ? { ...item, prompt: data.caption } : item,
+                    );
+                    job.prompt = data.caption;
+                    if (data.remaining != null)
+                        window.dispatchEvent(new CustomEvent('vsg-credit', { detail: data.remaining }));
+                    this.status = 'Image caption updated.';
+                } catch (error) {
+                    this.error = `Captioning failed. Your image is still saved. ${error.message}`;
+                } finally {
+                    this.captioning[job.id] = false;
+                }
+            },
             libraryUploadProgress: '',
             async uploadLibraryImages(input, role = 'scene') {
                 if (this.uploading || !input.files.length) return;

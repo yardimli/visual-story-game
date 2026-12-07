@@ -47,3 +47,30 @@ test('uploaded images use normal cards and recreate from description plus the or
         globalThis.window = previous;
     }
 });
+
+test('caption retry updates the existing card and releases busy state after failure', async () => {
+    const editor = sceneEditor({ writingModel: 'vision/model' });
+    const asset = { id: 7, url: '/assets/7', caption: null };
+    const job = { id: 12, asset_ids: [7], uploaded: true, prompt: '' };
+    editor.assets = [asset];
+    let calls = 0;
+    editor.request = async (url, method, body) => {
+        calls++;
+        assert.equal(url, '/assets/7/caption');
+        assert.equal(method, 'POST');
+        assert.equal(body.model, 'vision/model');
+        throw new Error('Network error');
+    };
+    await editor.retryCaption(job);
+    assert.equal(editor.captioning[12], false);
+    assert.match(editor.error, /Your image is still saved/);
+    assert.equal(job.prompt, '');
+    editor.request = async () => ({ caption: 'A new caption.' });
+    await editor.retryCaption(job);
+    assert.equal(editor.assets[0].caption, 'A new caption.');
+    assert.equal(job.prompt, 'A new caption.');
+    assert.equal(editor.captioning[12], false);
+    editor.captioning[12] = true;
+    await editor.retryCaption(job);
+    assert.equal(calls, 1);
+});

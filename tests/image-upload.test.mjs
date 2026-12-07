@@ -49,9 +49,31 @@ test('uploads are sequential, use selected model, and report each upload and cap
         assert.match(stages[3], /Captioning #2 of 2/);
         assert.equal(sent[0].get('model'), 'selected/model');
         assert.equal(events.length, 2);
+        let attempts = 0;
+        const mixedSaved = [],
+            mixedStages = [];
+        globalThis.XMLHttpRequest.prototype.send = function () {
+            attempts++;
+            this.upload.onload();
+            this.status = 201;
+            this.responseText = JSON.stringify({
+                assets: [{ id: attempts, caption: attempts === 1 ? null : 'Caption.' }],
+            });
+            this.onload();
+        };
+        await uploadImages({
+            files: [...files, ...files],
+            url: '/upload',
+            model: 'selected/model',
+            progress: (stage) => mixedStages.push(stage),
+            uploaded: (assets) => mixedSaved.push(...assets),
+        });
+        assert.equal(attempts, 4);
+        assert.equal(mixedSaved.length, 4);
+        assert.match(mixedStages.at(-1), /4 image\(s\) uploaded; 1 saved without an AI caption/);
         globalThis.XMLHttpRequest.prototype.send = function () {
             this.status = 422;
-            this.responseText = JSON.stringify({ errors: { images: ['Caption failed.'] } });
+            this.responseText = JSON.stringify({ errors: { images: ['Storage unavailable.'] } });
             this.onload();
         };
         await assert.rejects(
@@ -63,7 +85,7 @@ test('uploads are sequential, use selected model, and report each upload and cap
                     assert.fail('Failed image should not be saved');
                 },
             }),
-            /#1 of 2.*Caption failed.*0 of 2 saved/,
+            /#1 of 2.*Storage unavailable.*0 of 2 saved/,
         );
     } finally {
         for (const [key, value] of Object.entries(previous)) {

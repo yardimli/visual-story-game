@@ -10,6 +10,7 @@ export async function uploadImages({ files, url, model, role = 'scene', progress
     )
         throw new Error('Choose PNG, JPEG or WebP images no larger than 10 MB each.');
     const selectedModel = model || rememberedModel('vsg-writing-model');
+    let withoutCaption = 0;
     for (const [index, file] of files.entries()) {
         const label = `#${index + 1} of ${files.length} · ${file.name}`;
         progress(`Uploading ${label}`);
@@ -50,6 +51,7 @@ export async function uploadImages({ files, url, model, role = 'scene', progress
                 xhr.send(body);
             });
             if (data.remaining != null) window.dispatchEvent(new CustomEvent('vsg-credit', { detail: data.remaining }));
+            withoutCaption += data.assets.filter((asset) => !asset.caption).length;
             await uploaded(data.assets);
             window.dispatchEvent(new CustomEvent('vsg-assets-uploaded', { detail: data.assets }));
         } catch (error) {
@@ -59,5 +61,9 @@ export async function uploadImages({ files, url, model, role = 'scene', progress
             );
         }
     }
-    progress(`${files.length} image(s) uploaded and captioned.`);
+    progress(
+        withoutCaption
+            ? `${files.length} image(s) uploaded; ${withoutCaption} saved without an AI caption. You can add descriptions manually.`
+            : `${files.length} image(s) uploaded and captioned.`,
+    );
 }

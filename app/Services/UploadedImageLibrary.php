@@ -34,7 +34,7 @@ class UploadedImageLibrary
     public function sync(Story $story, StoryPage $page): void
     {
         $linked = ImageGeneration::where('story_id', $story->id)->get(['asset_ids'])->flatMap(fn ($job) => $job->asset_ids ?? [])->all();
-        foreach ($story->assets()->whereNotNull('caption')->whereNotIn('id', $linked)->get() as $asset) {
+        foreach ($story->assets()->where(fn ($query) => $query->whereNotNull('caption')->orWhereNotNull('caption_model'))->whereNotIn('id', $linked)->get() as $asset) {
             $this->register($story, $asset, $page);
         }
     }

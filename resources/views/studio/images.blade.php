@@ -447,6 +447,13 @@
                                     @click="$busy($el, async () => (openImageForm(job)))"
                                     x-text="job.composition?'View combined image':job.status==='draft'?'Generate':job.uploaded?'Recreate with AI':'Open image form'"
                                 ></button>
+                                <button
+                                    type="button"
+                                    class="inline-flex items-center gap-2 text-xs underline disabled:opacity-50"
+                                    x-show="job.uploaded && !job.prompt"
+                                    :disabled="!!captioning[job.id]"
+                                    @click="retryCaption(job)"
+                                ><span x-show="captioning[job.id]" class="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true"></span><span x-text="captioning[job.id] ? 'Captioning…' : 'Retry caption'"></span></button>
                                 <div>
                                     <div class="flex flex-wrap items-center justify-between gap-2">
                                         <div class="flex items-center gap-2"><span

@@ -46,7 +46,7 @@ class VideoController extends Controller
             'engines' => app(VideoEngines::class)->all(),
             'mode' => config('video.mode'),
             'assets' => Asset::withGenerationNames($story->assets()->whereNull('archived_at')->latest()->get(), $story->id)
-                ->filter(fn ($asset) => str_starts_with($asset->mime, 'image/') && (! str_contains($asset->role ?? '', 'reference') || $asset->caption))
+                ->filter(fn ($asset) => str_starts_with($asset->mime, 'image/') && (! str_contains($asset->role ?? '', 'reference') || $asset->caption || $asset->caption_model))
                 ->sortBy(fn ($asset) => $assetOrder[$asset->id] ?? PHP_INT_MAX)
                 ->map(fn ($asset) => ['id' => $asset->id, 'name' => $asset->name, 'caption' => $asset->caption, 'url' => route('assets.show', $asset),
                     'composition' => $compositions[$asset->id] ?? null, 'category' => $asset->role === 'character' ? 'characters' : ($assetCategories[$asset->id] ?? 'scene')])->values(),

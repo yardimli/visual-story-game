@@ -115,6 +115,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/stories/{story}/restore/{revision}',[StudioController::class,'restore'])->name('stories.restore');
     Route::post('/stories/{story}/image-name',[\App\Http\Controllers\ImageNameController::class,'store'])->middleware('throttle:10,1,ai-image-name:')->name('images.name');
     Route::post('/stories/{story}/assets',[AssetController::class,'store'])->name('assets.store');
+    Route::post('/assets/{asset}/caption',[AssetController::class,'caption'])->name('assets.caption');
     Route::patch('/assets/{asset}',[AssetController::class,'update'])->name('assets.update');
     Route::get('/assets/{asset}',[AssetController::class,'show'])->name('assets.show');
     Route::get('/stories/{story}/chat', [ChatController::class, 'storyHistory'])->name('chat.history');

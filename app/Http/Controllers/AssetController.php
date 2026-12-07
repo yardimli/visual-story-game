@@ -10,9 +10,16 @@ class AssetController extends Controller {
         try{app(\App\Services\ImageStorage::class)->prepare($story->id);}catch(\RuntimeException $e){throw \Illuminate\Validation\ValidationException::withMessages(['storage'=>$e->getMessage()]);}
         $uploaded=[];
         $model=$request->input('model') ?: ($story->llm_model ?: config('story.default_llm_model'));
-        // Caption the complete batch before persisting, so a failure cannot leave partial uploads.
+        // Captioning is best-effort: provider failures must not discard uploaded images.
         $captions=[];
-        foreach($request->file('images') as $file) $captions[]=app(\App\Services\ImageCaptioner::class)->caption($request->user(),$story,$file,$model);
+        foreach($request->file('images') as $file) {
+            try {
+                $captions[]=app(\App\Services\ImageCaptioner::class)->caption($request->user(),$story,$file,$model);
+            } catch(\Throwable $error) {
+                $captions[]=null;
+                \Illuminate\Support\Facades\Log::warning('Image upload caption unavailable', ['story_id'=>$story->id,'model'=>$model,'exception_type'=>get_class($error)]);
+            }
+        }
         $paths=[];
         try {
         \Illuminate\Support\Facades\DB::transaction(function()use($request,$story,$captions,$model,&$uploaded,&$paths){
@@ -23,12 +30,31 @@ class AssetController extends Controller {
             $asset=$story->assets()->create(['caption'=>$captions[$index],'caption_model'=>$model,'name'=>$file->getClientOriginalName(),'path'=>$path,'mime'=>$file->getMimeType(),'bytes'=>$file->getSize(),'role'=>$request->role]);
             $library=app(\App\Services\UploadedImageLibrary::class);
             $job=$library->register($story,$asset);
-            $uploaded[]=['library_job'=>$job?$library->present($job):null,'id'=>$asset->id,'name'=>$asset->name,'url'=>route('assets.show',$asset),'role'=>$asset->role,'caption'=>$asset->caption,'category'=>$asset->role==='character'?'characters':'scene','update_url'=>route('assets.update',$asset),'archived'=>false];
+            $uploaded[]=['library_job'=>$job?$library->present($job):null,'id'=>$asset->id,'name'=>$asset->name,'url'=>route('assets.show',$asset),'role'=>$asset->role,'caption'=>$asset->caption,'caption_warning'=>$asset->caption===null?'Image saved without an AI caption. You can add a description manually.':null,'category'=>$asset->role==='character'?'characters':'scene','update_url'=>route('assets.update',$asset),'archived'=>false];
         }
         });
         }catch(\Throwable $error){Storage::disk('local')->delete($paths);throw $error;}
         if($request->expectsJson()) return response()->json(['assets'=>$uploaded,'remaining'=>$request->user()->fresh()->availableCredit()/1000000],201);
         return back()->with('status','Reference images uploaded.');
+    }
+    public function caption(Request $request, Asset $asset) {
+        $story=Story::whereKey($asset->story_id)->where('user_id',$request->user()->id)->firstOrFail();
+        $request->validate(['model'=>'nullable|string|max:200']);
+        abort_unless(str_starts_with($asset->mime,'image/'),422,'Only images can be captioned.');
+        $model=$request->input('model') ?: ($story->llm_model ?: config('story.default_llm_model'));
+        $file=new \Symfony\Component\HttpFoundation\File\File(Storage::disk('local')->path($asset->path));
+        $caption=app(\App\Services\ImageCaptioner::class)->caption($request->user(),$story,$file,$model);
+        \Illuminate\Support\Facades\DB::transaction(function() use($asset,$caption,$model) {
+            $asset->update(['caption'=>$caption,'caption_model'=>$model]);
+            foreach(\App\Models\ImageGeneration::where('story_id',$asset->story_id)->get() as $job) {
+                if(($job->payload['_uploaded']??false) && in_array($asset->id,$job->asset_ids??[],true)) {
+                    $payload=$job->payload;
+                    $payload['prompt']=$caption;
+                    $job->update(['payload'=>$payload]);
+                }
+            }
+        });
+        return response()->json(['caption'=>$caption,'remaining'=>$request->user()->fresh()->availableCredit()/1000000]);
     }
     public function update(Request $request,Asset $asset) {
         abort_unless(Story::whereKey($asset->story_id)->where('user_id',$request->user()->id)->exists(),404);

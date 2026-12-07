@@ -46,26 +46,68 @@ class ImageUploadCaptionTest extends TestCase
         $this->getJson(route('videos.index',$story))->assertOk()->assertJsonPath('assets.0.caption',Asset::first()->caption);
     }
 
-    public function test_invalid_caption_or_provider_failure_does_not_save_files(): void
+    public function test_caption_failures_save_images_and_continue_the_batch(): void
     {
         $story=$this->setupUpload();
-        Http::fake(['*/chat/completions'=>Http::sequence()->push($this->response())->push(['error'=>['message'=>'No']],400)]);
-        $this->postJson(route('assets.store',$story),['images'=>[UploadedFile::fake()->image('a.png'),UploadedFile::fake()->image('b.png')],'role'=>'scene'])->assertUnprocessable();
-        $this->assertDatabaseCount('assets',0);
-        $this->assertSame([],Storage::disk('local')->allFiles());
-        Http::fake(['*/chat/completions'=>Http::response(['choices'=>[['message'=>['content'=>'One sentence.']]],'usage'=>['prompt_tokens'=>1,'completion_tokens'=>1]])]);
-        $this->postJson(route('assets.store',$story),['images'=>[UploadedFile::fake()->image('c.png')],'role'=>'scene'])->assertUnprocessable();
-        $this->assertDatabaseCount('assets',0);
+        Http::fake(['*/chat/completions'=>Http::sequence()
+            ->push(['error'=>['message'=>'No']],400)
+            ->push($this->response())
+            ->push(['choices'=>[['message'=>['content'=>'One sentence.']]],'usage'=>['prompt_tokens'=>1,'completion_tokens'=>1]])
+            ->push($this->response())]);
+        $files=array_map(fn($name)=>UploadedFile::fake()->image($name),['a.png','b.png','c.png','d.png']);
+        $result=$this->postJson(route('assets.store',$story),['images'=>$files,'role'=>'reference'])->assertCreated();
+        $result->assertJsonCount(4,'assets')->assertJsonPath('assets.0.caption',null)->assertJsonPath('assets.2.caption',null);
+        $this->assertNotEmpty($result->json('assets.0.caption_warning'));
+        $this->assertNotEmpty($result->json('assets.1.caption'));
+        $this->assertNotEmpty($result->json('assets.3.caption'));
+        $this->assertDatabaseCount('assets',4);
+        foreach(Asset::all() as $asset) Storage::disk('local')->assertExists($asset->path);
+        $this->getJson(route('videos.index',$story))->assertOk()->assertJsonCount(4,'assets');
+        $page=$story->pages()->create(['position'=>1,'title'=>'Page']);
+        app(\App\Services\UploadedImageLibrary::class)->sync($story,$page);
+        $this->assertDatabaseCount('image_generations',4);
     }
 
-    public function test_ownership_and_nonvision_models_are_rejected_before_calling_provider(): void
+    public function test_nonvision_models_allow_upload_but_ownership_is_still_enforced(): void
     {
         $story=$this->setupUpload(); Http::fake();
         $models=Cache::get('openrouter.models');$models[0]['architecture']['input_modalities']=['text'];Cache::put('openrouter.models',$models,60);
         $payload=['images'=>[UploadedFile::fake()->image('a.png')],'role'=>'scene'];
-        $this->postJson(route('assets.store',$story),$payload)->assertUnprocessable();
+        $this->postJson(route('assets.store',$story),$payload)->assertCreated()->assertJsonPath('assets.0.caption',null);
         $this->actingAs(User::factory()->create())->postJson(route('assets.store',$story),$payload)->assertNotFound();
         Http::assertNothingSent();
-        $this->assertDatabaseCount('assets',0);
+        $this->assertDatabaseCount('assets',1);
     }
+
+    public function test_unexpected_caption_service_failure_still_saves_image(): void
+    {
+        $story=$this->setupUpload();
+        $this->mock(\App\Services\ImageCaptioner::class)->shouldReceive('caption')->once()->andThrow(new \RuntimeException('Provider unavailable'));
+        $this->postJson(route('assets.store',$story),['images'=>[UploadedFile::fake()->image('a.png')],'role'=>'scene'])
+            ->assertCreated()->assertJsonPath('assets.0.caption',null);
+        Storage::disk('local')->assertExists(Asset::firstOrFail()->path);
+    }
+    public function test_retry_caption_updates_existing_asset_and_library_prompt(): void
+    {
+        $story=$this->setupUpload();
+        $story->pages()->create(['position'=>1,'title'=>'Page']);
+        Http::fake(['*/chat/completions'=>Http::sequence()->push(['error'=>['message'=>'No']],400)->push($this->response())->push(['error'=>['message'=>'No']],400)]);
+        $upload=$this->postJson(route('assets.store',$story),['images'=>[UploadedFile::fake()->image('a.png')],'role'=>'scene'])->assertCreated();
+        $asset=Asset::firstOrFail();$path=$asset->path;$name=$asset->name;
+        $result=$this->postJson(route('assets.caption',$asset),['model'=>'openai/gpt-5.5'])->assertOk();
+        $caption=$result->json('caption');
+        $this->assertNotEmpty($caption);
+        $this->assertSame($caption,$asset->fresh()->caption);
+        $this->assertSame($caption,\App\Models\ImageGeneration::firstOrFail()->payload['prompt']);
+        $this->assertSame($path,$asset->fresh()->path);
+        $this->assertSame($name,$asset->fresh()->name);
+        $this->assertDatabaseCount('assets',1);
+        $this->assertDatabaseCount('image_generations',1);
+        $this->postJson(route('assets.caption',$asset))->assertUnprocessable();
+        $this->assertSame($caption,$asset->fresh()->caption);
+        Storage::disk('local')->assertExists($path);
+        $this->actingAs(User::factory()->create())->postJson(route('assets.caption',$asset))->assertNotFound();
+        Http::assertSentCount(3);
+    }
+
 }

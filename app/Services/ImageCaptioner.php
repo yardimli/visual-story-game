@@ -2,21 +2,21 @@
 namespace App\Services;
 
 use App\Models\{Story, User};
-use Illuminate\Http\UploadedFile;
+use Symfony\Component\HttpFoundation\File\File;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class ImageCaptioner
 {
-    public function caption(User $user, Story $story, UploadedFile $file, string $modelId): string
+    public function caption(User $user, Story $story, File $file, string $modelId): string
     {
         $router = app(OpenRouter::class);
         $budget = app(LlmBudget::class);
         $key = $user->openrouter_key ?: config('story.openrouter_key');
-        if (!$key) $this->fail('Configure an OpenRouter key before uploading images.');
+        if (!$key) $this->fail('Configure an OpenRouter key before captioning images.');
         $model = $router->model($modelId);
         if (!in_array('image', $model['architecture']['input_modalities'] ?? [], true)) {
-            $this->fail('The current chat model cannot recognize images. Select a chat model with image input before uploading.');
+            $this->fail('The current chat model cannot recognize images. Select a chat model with image input before captioning.');
         }
         $bytes = file_get_contents($file->getRealPath());
         $size = @getimagesizefromstring($bytes);
@@ -38,14 +38,14 @@ class ImageCaptioner
         catch (\Throwable $error) {
             $ledger->update(['response_content'=>['error'=>'Image captioning connection interrupted. No automatic retry.']]);
             $budget->settle($ledger, null, 'uncertain');
-            $this->fail('Image captioning was interrupted. The image was not saved. Please try again.');
+            $this->fail('Image captioning was interrupted. Please try again.');
         }
         $body = $response->json() ?? [];
         $ledger->update(['response_content'=>AiCallContents::clean(['http_status'=>$response->status(), 'body'=>$body])]);
         if (!$response->successful() || isset($body['error'])) {
             $rejected = in_array($response->status(), [400,401,402,403,404,422,429], true);
             $budget->settle($ledger, $rejected ? 0 : null, $rejected ? 'failed' : 'uncertain');
-            $this->fail('The current chat model could not caption this image. The image was not saved.');
+            $this->fail('The current chat model could not caption this image.');
         }
         $usage = $body['usage'] ?? [];
         $cost = $budget->tokenCost($ledger->pricing_snapshot, is_array($usage) ? $usage : [], $ledger->created_at);
@@ -55,7 +55,7 @@ class ImageCaptioner
         $sentences = is_string($content) ? json_decode(preg_replace('/^```(?:json)?\s*|\s*```$/u', '', trim($content)), true) : null;
         if (!is_array($sentences) || !array_is_list($sentences) || count($sentences) !== 3 ||
             count(array_filter($sentences, fn ($s) => is_string($s) && trim($s) !== '' && mb_strlen($s) <= 2000)) !== 3) {
-            $this->fail('The model did not return a three-sentence caption. The image was not saved. Please try again.');
+            $this->fail('The model did not return a three-sentence caption. Please try again.');
         }
         return implode(' ', array_map('trim', $sentences));
     }
