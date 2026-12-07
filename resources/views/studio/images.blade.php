@@ -63,6 +63,7 @@
             </dialog>
             <dialog
                 x-ref="characterReferencesDialog"
+                @close="characterPickerOpen=false"
                 class="image-form-dialog dialog-panel rounded-xl border bg-white p-5 text-stone-900 dark:bg-stone-900 dark:text-stone-100"
             >
                 <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -89,7 +90,7 @@
                         class="text-sm"
                     >No characters yet. Create one in the Characters tab.</p>
                     <template
-                        x-for="character in characters"
+                        x-for="character in (characterPickerOpen ? characters : [])"
                         :key="character.id"
                     >
                         <section class="space-y-3 rounded-lg border p-3">
@@ -453,7 +454,12 @@
                                     x-show="job.uploaded && !job.prompt"
                                     :disabled="!!captioning[job.id]"
                                     @click="retryCaption(job)"
-                                ><span x-show="captioning[job.id]" class="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true"></span><span x-text="captioning[job.id] ? 'Captioning…' : 'Retry caption'"></span></button>
+                                ><span
+                                        x-show="captioning[job.id]"
+                                        class="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+                                        aria-hidden="true"
+                                    ></span><span
+                                        x-text="captioning[job.id] ? 'Captioning…' : 'Retry caption'"></span></button>
                                 <div>
                                     <div class="flex flex-wrap items-center justify-between gap-2">
                                         <div class="flex items-center gap-2"><span
@@ -524,6 +530,7 @@
             </aside>
             <dialog
                 x-ref="referenceDialog"
+                @close="referencePickerOpen=false"
                 class="reference-dialog rounded-2xl border border-stone-200 bg-white text-stone-900 shadow-xl dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
                 aria-labelledby="reference-title"
                 @click="if($event.target===$el)$el.close()"
@@ -585,7 +592,7 @@
                         </label>
 
                         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3"><template
-                                x-for="a in referenceAssets.filter(a=>!characterReferenceIds.includes(String(a.id)))"
+                                x-for="a in (referencePickerOpen ? referenceAssets.filter(a=>!characterReferenceIds.includes(String(a.id))) : [])"
                                 :key="a.id"
                             >
                                 <div

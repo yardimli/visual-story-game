@@ -1,3 +1,4 @@
+import { imageCategoryNavigation } from './image-category.js';
 import { sendChatWithContextConfirmation } from './chat-context';
 import { installEditorImageLoading } from './editor-image-loading';
 import { runButtonAction } from './button-loading';
@@ -478,7 +479,7 @@ Alpine.data('creativeCompanion', (options) => ({
                         data.message ||
                         'Could not apply changes.',
                 );
-            if (data.navigate) window.location.assign(data.navigate);
+            if (data.navigate) window.location.assign(imageCategoryNavigation(data.navigate, window.location.href));
             else window.location.reload();
         } catch (e) {
             this.error = e.message;

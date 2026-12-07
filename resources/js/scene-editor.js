@@ -34,6 +34,25 @@ export function sceneEditor(options) {
                 change_state: 'Change state',
             },
             imageCategoryFilter: '',
+            restoreImageCategory() {
+                if (!this.generationMode) return;
+                this.imageCategoryFilter = new URL(window.location.href).searchParams.get('category') || '';
+            },
+            syncImageCategory() {
+                if (!this.generationMode) return;
+                const url = new URL(window.location.href);
+                if (this.imageCategoryFilter) url.searchParams.set('category', this.imageCategoryFilter);
+                else url.searchParams.delete('category');
+                window.history.replaceState(window.history.state, '', url);
+            },
+            revealImageCategory(job) {
+                if (this.imageCategoryFilter && (job.category || 'scene') !== this.imageCategoryFilter) {
+                    this.imageCategoryFilter = '';
+                    this.syncImageCategory();
+                }
+            },
+            referencePickerOpen: false,
+            characterPickerOpen: false,
             newImageCategory: '',
             editingCategory: null,
             categoryNameDraft: '',
@@ -131,6 +150,7 @@ export function sceneEditor(options) {
                 return this.references.filter((id) => this.characterReferenceIds.includes(String(id))).length;
             },
             async openCharacters() {
+                this.characterPickerOpen = true;
                 this.$refs.characterReferencesDialog.showModal();
                 this.charactersLoading = true;
                 try {
@@ -258,6 +278,10 @@ export function sceneEditor(options) {
                 this.$refs.introVideoPicker.close();
             },
             async init() {
+                this.restoreImageCategory();
+                this.$watch('imageCategoryFilter', () => this.syncImageCategory());
+                this.categoryPopstate = () => this.restoreImageCategory();
+                window.addEventListener('popstate', this.categoryPopstate);
                 this.loadIntroVideos();
                 if (this.generationMode)
                     this.renderClockTimer = setInterval(() => {
@@ -354,7 +378,12 @@ export function sceneEditor(options) {
                         const params = new URL(window.location.href).searchParams;
                         const job = this.jobs.find((j) => String(j.id) === params.get('image'));
                         if (job) {
+                            if (params.get('reveal') === '1' || params.get('open') === '1')
+                                this.revealImageCategory(job);
                             this.fillImageCard(job);
+                            const url = new URL(window.location.href);
+                            url.searchParams.delete('reveal');
+                            window.history.replaceState(window.history.state, '', url);
                             if (params.get('open') === '1')
                                 this.$nextTick(() => this.$refs.imageFormDialog.showModal());
                         } else if (params.get('visual')) {
@@ -391,6 +420,7 @@ export function sceneEditor(options) {
                 this.polling = setInterval(() => this.refresh(), 5000);
             },
             destroy() {
+                window.removeEventListener('popstate', this.categoryPopstate);
                 window.removeEventListener('vsg-assets-uploaded', this.uploadedAssetsListener);
                 window.removeEventListener('vsg-unavailable-text', this.unavailableTextListener);
                 window.removeEventListener('vsg-dialog-settings', this.dialogSettingsListener);
@@ -2073,6 +2103,7 @@ export function sceneEditor(options) {
                     .filter((a) => !a.archived && a.role !== 'extraction_reference')
                     .sort((a, b) => Number(selected.has(String(b.id))) - Number(selected.has(String(a.id))))
                     .map((a) => a.id);
+                this.referencePickerOpen = true;
                 this.$refs.referenceDialog.showModal();
                 this.$nextTick(() => {
                     this.$refs.referenceImagesScroll.scrollTop = 0;
