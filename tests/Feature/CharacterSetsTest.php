@@ -59,6 +59,16 @@ class CharacterSetsTest extends TestCase
         $this->putJson(route('characters.index',$s).'/'.$c->id,$data)->assertUnprocessable();
     }
 
+    public function test_reference_categories_and_ratios_persist_independently(): void {
+        [$s,$p]=$this->project();$data=$this->data();
+        $data['original']=['aspect_ratio'=>'2:3'];
+        $data['sets'][0]['views'][0]['group']='Expressions';$data['sets'][0]['views'][0]['aspect_ratio']='1:1';
+        $c=$this->create($s,$data);
+        $this->getJson(route('characters.index',$s))->assertOk()->assertJsonPath('characters.0.original.aspect_ratio','2:3')->assertJsonPath('characters.0.sets.0.views.0.group','Expressions')->assertJsonPath('characters.0.sets.0.views.0.aspect_ratio','1:1');
+        $data['sets'][0]['views'][0]['aspect_ratio']='bad';
+        $this->postJson(route('characters.index',$s),$data)->assertUnprocessable();
+    }
+
     public function test_presets_and_sets_are_unrendered_until_explicitly_selected(): void {
         [$s,$p]=$this->project();$c=$this->create($s);
         $r=$this->getJson(route('characters.index',$s))->assertOk()->assertJsonCount(25,'characters.0.sets.0.views');

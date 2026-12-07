@@ -71,7 +71,7 @@ class CharacterController extends Controller
             $input=Request::create($request->url(),'POST',['revision'=>$page->visual_revision,'draft_id'=>$image->id,'name'=>$name,'model'=>$data['model'],'request_key'=>$data['request_key'],'references'=>$refs,'settings'=>$data['settings']]);$input->setUserResolver(fn()=>$request->user());
             $response=app(SceneController::class)->generate($input,$story,$page,$router);
             if($view){$sets[$setIndex]['views'][$viewIndex]['image_id']=$image->id;unset($sets[$setIndex]['views'][$viewIndex]['asset_id']);$record->sets=$sets;}
-            else $record->original=['image_id'=>$image->id];
+            else $record->original=array_merge($record->original??[],['image_id'=>$image->id]);
             $record->revision++;$record->save();
             return $response;
         });

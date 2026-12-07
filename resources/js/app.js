@@ -188,7 +188,7 @@ Alpine.data('creativeCompanion', (options) => ({
         }
     },
     async init() {
-        this.initDrafts();
+        this.loadPrompt();
         this.chatMessageListener = (event) => {
             const message = event.detail;
             if (message?.story_id === options.storyId && !this.messages.some((m) => m.id === message.id)) {
@@ -218,7 +218,6 @@ Alpine.data('creativeCompanion', (options) => ({
         clearInterval(this.historyTimer);
         window.removeEventListener('focus', this.historyWakeListener);
         document.removeEventListener('visibilitychange', this.historyWakeListener);
-        this.destroyDrafts();
         window.removeEventListener('vsg-chat-message', this.chatMessageListener);
     },
     async refreshHistory(force = false) {

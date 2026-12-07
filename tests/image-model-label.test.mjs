@@ -31,3 +31,17 @@ test('image labels show token units and image price ranges', () => {
         'Image (input text $5/1M tokens; output image $30/1M tokens)',
     );
 });
+
+test('image model defaults to Sunburst only when no model has been selected', async () => {
+    const { rememberedModel } = await import('../resources/js/model-preferences.js');
+    const prior = globalThis.localStorage;
+    try {
+        globalThis.localStorage = { getItem: () => null };
+        assert.equal(rememberedModel('vsg-image-model'), 'openai/gpt-image-2.6-sunburst');
+        assert.equal(rememberedModel('vsg-image-model', 'story-model'), 'story-model');
+        globalThis.localStorage = { getItem: () => 'selected-model' };
+        assert.equal(rememberedModel('vsg-image-model'), 'selected-model');
+    } finally {
+        globalThis.localStorage = prior;
+    }
+});

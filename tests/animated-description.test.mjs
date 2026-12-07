@@ -3,36 +3,36 @@ import assert from 'node:assert/strict';
 import { animatedDescription, hoverDescription, areaDescriptionBounds } from '../resources/js/animated-description.js';
 
 test('letters reveal within words and bold emphasis moves only when the next word begins', (t) => {
-    t.mock.timers.enable({apis:['setTimeout']});
-    const d=animatedDescription({persistent:true});
-    d.play('Hi there','top','letters');
-    assert.equal(d.visibleWord(0),'H');
-    assert.equal(d.pendingWord(0),'i ');
-    assert.equal(d.activeWord(0),true);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const d = animatedDescription({ persistent: true });
+    d.play('Hi there', 'top', 'letters');
+    assert.equal(d.visibleWord(0), 'H');
+    assert.equal(d.pendingWord(0), 'i ');
+    assert.equal(d.activeWord(0), true);
     t.mock.timers.tick(25);
-    assert.equal(d.visibleWord(0),'Hi');
+    assert.equal(d.visibleWord(0), 'Hi');
     t.mock.timers.tick(25);
-    assert.equal(d.activeWord(0),true);
-    assert.equal(d.activeWord(1),false);
+    assert.equal(d.activeWord(0), true);
+    assert.equal(d.activeWord(1), false);
     t.mock.timers.tick(25);
-    assert.equal(d.visibleWord(1),'t');
-    assert.equal(d.activeWord(0),false);
-    assert.equal(d.activeWord(1),true);
+    assert.equal(d.visibleWord(1), 't');
+    assert.equal(d.activeWord(0), false);
+    assert.equal(d.activeWord(1), true);
     d.reveal();
-    assert.equal(d.pendingWord(1),'');
-    assert.equal(d.activeWord(1),false);
+    assert.equal(d.pendingWord(1), '');
+    assert.equal(d.activeWord(1), false);
     d.destroy();
 });
 
 test('accented letters and joined emoji reveal as whole characters', (t) => {
-    t.mock.timers.enable({apis:['setTimeout']});
-    const d=animatedDescription({persistent:true});
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const d = animatedDescription({ persistent: true });
     d.play('e\u0301 👨‍👩‍👧‍👦!');
-    assert.equal(d.visibleWord(0),'e\u0301');
+    assert.equal(d.visibleWord(0), 'e\u0301');
     t.mock.timers.tick(25);
     t.mock.timers.tick(25);
-    assert.equal(d.visibleWord(1),'👨‍👩‍👧‍👦');
-    assert.equal(d.pendingWord(1),'!');
+    assert.equal(d.visibleWord(1), '👨‍👩‍👧‍👦');
+    assert.equal(d.pendingWord(1), '!');
     d.destroy();
 });
 
@@ -541,7 +541,7 @@ test('choice row footprint is included when clamping anchored dialogue', () => {
     d.height = 90;
     d.actionHeight = 52;
     d.measured = true;
-    d.anchor = {x: .8, y: .9, width: .2, height: .1};
+    d.anchor = { x: 0.8, y: 0.9, width: 0.2, height: 0.1 };
     d.boundsWidth = 600;
     d.boundsHeight = 400;
     d.placement = 'area_bottom';
@@ -550,36 +550,50 @@ test('choice row footprint is included when clamping anchored dialogue', () => {
 });
 
 test('outside clicks reveal unfinished text first, then dismiss without selecting an action', (t) => {
-    t.mock.timers.enable({apis: ['setTimeout']});
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const old = globalThis.window;
     let stopped = 0;
-    globalThis.window = {vsgPlayer: {stopNarration() { stopped++; }}};
+    globalThis.window = {
+        vsgPlayer: {
+            stopNarration() {
+                stopped++;
+            },
+        },
+    };
     try {
-        const d = animatedDescription({persistent: true, separateActions: true});
-        d.$refs = {box: {contains: () => false}};
+        const d = animatedDescription({ persistent: true, separateActions: true });
+        d.$refs = { box: { contains: () => false } };
         d.play('One two three', 'top', 'outside');
-        d.dismissOutside({target: {closest: () => true}});
+        d.dismissOutside({ target: { closest: () => true } });
         assert.equal(d.visible, true);
-        d.dismissOutside({target: {closest: () => false}});
+        d.dismissOutside({ target: { closest: () => false } });
         assert.equal(d.visible, true);
         assert.equal(d.count, d.words.length);
         assert.equal(stopped, 1);
-        d.dismissOutside({target: {closest: () => false}});
+        d.dismissOutside({ target: { closest: () => false } });
         assert.equal(d.visible, false);
         d.destroy();
-    } finally { globalThis.window = old; }
+    } finally {
+        globalThis.window = old;
+    }
 });
 
 test('outside click stops audio even when text is complete, and finished dialogue closes in one click', (t) => {
-    t.mock.timers.enable({apis: ['setTimeout']});
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const old = globalThis.window;
-    const sound = {speaking: true, speak() {}, channel() {this.speaking = false;}};
-    globalThis.window = {vsgPlayer: {soundPlayer: sound}};
+    const sound = {
+        speaking: true,
+        speak() {},
+        channel() {
+            this.speaking = false;
+        },
+    };
+    globalThis.window = { vsgPlayer: { soundPlayer: sound } };
     try {
-        const d = animatedDescription({persistent: true, separateActions: true});
-        d.$refs = {box: {contains: () => false}};
+        const d = animatedDescription({ persistent: true, separateActions: true });
+        d.$refs = { box: { contains: () => false } };
         d.play('Full text', 'top', 'spoken', false);
-        const outside = {target: {closest: () => false}};
+        const outside = { target: { closest: () => false } };
         d.dismissOutside(outside);
         assert.equal(d.visible, true);
         assert.equal(sound.speaking, false);
@@ -589,17 +603,19 @@ test('outside click stops audio even when text is complete, and finished dialogu
         d.dismissOutside(outside);
         assert.equal(d.visible, false);
         d.destroy();
-    } finally {globalThis.window = old;}
+    } finally {
+        globalThis.window = old;
+    }
 });
 
 test('dismissed descriptions stay visually hidden when another dialogue opens and closes', (t) => {
-    t.mock.timers.enable({apis: ['setTimeout']});
-    const intro = animatedDescription({independentScene: true, persistent: true, separateActions: true});
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const intro = animatedDescription({ independentScene: true, persistent: true, separateActions: true });
     intro.play('Scene introduction', 'top', 'intro', false);
     intro.measured = true;
     assert.equal(intro.boxStyle.visibility, 'visible');
-    const area = animatedDescription({persistent: true, separateActions: true});
-    area.play('A stone among the roses', 'area_bottom', 'stone', false, {x: .5, y: .5, width: .2, height: .2});
+    const area = animatedDescription({ persistent: true, separateActions: true });
+    area.play('A stone among the roses', 'area_bottom', 'stone', false, { x: 0.5, y: 0.5, width: 0.2, height: 0.2 });
     assert.equal(intro.visible, false);
     area.closeDialogue();
     intro.play('Scene introduction', 'top', 'intro', false);
@@ -611,11 +627,11 @@ test('dismissed descriptions stay visually hidden when another dialogue opens an
 });
 
 test('persistent introduction reveals on outside click and stays until the next click', (t) => {
-    t.mock.timers.enable({apis: ['setTimeout']});
-    const intro = animatedDescription({independentScene: true, persistent: true, separateActions: true});
-    intro.$refs = {box: {contains: () => false}};
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const intro = animatedDescription({ independentScene: true, persistent: true, separateActions: true });
+    intro.$refs = { box: { contains: () => false } };
     intro.play('One two three', 'top', 'intro');
-    const outside = {target: {closest: () => false}};
+    const outside = { target: { closest: () => false } };
     intro.dismissOutside(outside);
     assert.equal(intro.count, 3);
     t.mock.timers.tick(15000);
@@ -626,8 +642,8 @@ test('persistent introduction reveals on outside click and stays until the next 
 });
 
 test('repeated source hotspot clicks reveal persistent text then close it', (t) => {
-    t.mock.timers.enable({apis: ['setTimeout']});
-    const d = animatedDescription({persistent: true});
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const d = animatedDescription({ persistent: true });
     d.play('One two three', 'top', 'door');
     d.clickFromArea('door');
     assert.equal(d.count, 3);
@@ -638,9 +654,9 @@ test('repeated source hotspot clicks reveal persistent text then close it', (t) 
 });
 
 test('inventory panel clicks reveal first and close on the next click, including empty items', (t) => {
-    t.mock.timers.enable({apis: ['setTimeout']});
-    const d = animatedDescription({persistent: true});
-    d.modal = {text: 'One two three'};
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const d = animatedDescription({ persistent: true });
+    d.modal = { text: 'One two three' };
     d.play(d.modal.text, 'top', 'item');
     d.advanceInventory();
     assert.equal(d.visible, true);
@@ -648,9 +664,43 @@ test('inventory panel clicks reveal first and close on the next click, including
     assert.equal(d.count, 3);
     d.advanceInventory();
     assert.equal(d.modal, null);
-    d.modal = {text: ''};
+    d.modal = { text: '' };
     d.play('', 'top', 'empty');
     d.advanceInventory();
     assert.equal(d.modal, null);
     d.destroy();
+});
+
+test('dialogue reveals whole words without emphasis while other text still types letters', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const d = animatedDescription({ wordByWord: true, persistent: true, autoSpeak: false });
+    d.play('Hello there friend');
+    assert.equal(d.visibleWord(0), 'Hello ');
+    assert.equal(d.visibleWord(1), '');
+    assert.equal(d.activeWord(0), false);
+    t.mock.timers.tick(180);
+    assert.equal(d.visibleWord(1), 'there ');
+    assert.equal(d.visibleWord(2), '');
+    d.reveal();
+    assert.equal(d.visibleWord(2), 'friend');
+    d.destroy();
+    const other = animatedDescription({ autoSpeak: false });
+    other.play('Hello');
+    assert.equal(other.visibleWord(0), 'H');
+    assert.equal(other.activeWord(0), true);
+    other.destroy();
+});
+
+test('scene description supports six positions and defaults to centered 80 percent width', () => {
+    const d = animatedDescription({ independentScene: true });
+    assert.equal(d.boxStyle.width, '80%');
+    assert.equal(d.boxStyle.left, '50%');
+    for (const side of ['top', 'bottom'])
+        for (const align of ['center', 'left', 'right']) {
+            d.placement = side + (align === 'center' ? '' : '_' + align);
+            d.widthPercent = 40;
+            assert.equal(d.boxStyle.width, '40%');
+            assert.equal(d.boxStyle[side], side === 'top' ? '12px' : '68px');
+            assert.equal(d.boxStyle.transform, align === 'center' ? 'translateX(-50%)' : 'none');
+        }
 });

@@ -127,8 +127,14 @@
                         ><img
                                 :src="draft.original?.url ? $thumbnail(draft.original.url) : ''"
                                 :alt="draft.name"
+                                @load="recordImageRatio(draft.original, $el)"
                                 class="h-auto w-full rounded-lg"
                             ></button>
+                        <p
+                            x-show="draft.original?.url && (draft.original.display_ratio || draft.original.rendered_ratio)"
+                            class="text-xs text-stone-500"
+                            x-text="'Aspect ratio: ' + (draft.original?.display_ratio || draft.original?.rendered_ratio || '')"
+                        ></p>
                         <div
                             x-show="!draft.original?.url"
                             class="grid aspect-square place-items-center rounded-lg bg-stone-100 text-sm dark:bg-stone-800"
@@ -328,6 +334,19 @@
                                 @click="$refs.originalDialog.close()"
                             >Close</button>
                         </header>
+                        <label class="field">Aspect ratio<select
+                                :value="ratioFor()"
+                                @change="setRatio(null,$event.target.value)"
+                                :disabled="!aspectRatios.length || busy || pending(draft.original)"
+                            ><template
+                                    x-for="ratio in aspectRatios.length ? aspectRatios : [ratioFor()]"
+                                    :key="ratio"
+                                >
+                                    <option
+                                        :value="ratio"
+                                        x-text="ratio"
+                                    ></option>
+                                </template></select></label>
                         <div class="flex flex-wrap gap-2">
                             <button
                                 type="button"
@@ -413,6 +432,7 @@
                                         ><img
                                                 :src="view.url ? $thumbnail(view.url) : ''"
                                                 :alt="view.label"
+                                                @load="recordImageRatio(view, $el)"
                                                 class="h-48 w-full rounded object-cover object-top hover:object-contain"
                                                 loading="lazy"
                                             ></button>
@@ -425,11 +445,29 @@
                                             ></span><span
                                                 x-text="pending(view)?'Rendering…':view.status==='failed'?'Render failed':'Not rendered'"
                                             ></span></div>
-                                        <label class="field">Reference name<input
-                                                x-model="view.label"
-                                                maxlength="160"
-                                                :disabled="(busy && !saving) || pending(view)"
-                                            ></label>
+                                        <p
+                                            x-show="view.url && (view.display_ratio || view.rendered_ratio)"
+                                            class="text-xs text-stone-500"
+                                            x-text="'Aspect ratio: ' + (view.display_ratio || view.rendered_ratio || '')"
+                                        ></p>
+                                        <div class="grid grid-cols-2 gap-2"><label class="field">Reference name<input
+                                                    x-model="view.label"
+                                                    maxlength="160"
+                                                    :disabled="(busy && !saving) || pending(view)"
+                                                ></label>
+                                            <label class="field">Category<select
+                                                    x-model="view.group"
+                                                    :disabled="busy && !saving"
+                                                ><template
+                                                        x-for="category in groups"
+                                                        :key="category"
+                                                    >
+                                                        <option
+                                                            :value="category"
+                                                            x-text="category"
+                                                        ></option>
+                                                    </template></select></label>
+                                        </div>
                                         <label class="field">Pose / expression prompt
                                             <textarea
                                                 x-model="view.prompt"
@@ -443,7 +481,22 @@
                                             x-show="view.error"
                                             x-text="view.error"
                                         ></p>
-                                        <div class="mt-auto flex flex-wrap items-center gap-3"><button
+                                        <div class="mt-auto flex flex-wrap items-end gap-3">
+                                            <label class="field">Aspect ratio<select
+                                                    :value="ratioFor(view)"
+                                                    @change="setRatio(view,$event.target.value)"
+                                                    :disabled="!aspectRatios.length || busy || pending(view)"
+                                                >
+                                                    <template
+                                                        x-for="ratio in aspectRatios.length ? aspectRatios : [ratioFor(view)]"
+                                                        :key="ratio"
+                                                    >
+                                                        <option
+                                                            :value="ratio"
+                                                            x-text="ratio"
+                                                        ></option>
+                                                    </template>
+                                                </select></label><button
                                                 type="button"
                                                 class="btn-secondary"
                                                 @click="render(view)"
@@ -455,7 +508,8 @@
                                                 :href="view.image_url"
                                                 class="text-xs underline"
                                                 @click.prevent="if(await flush())window.location.assign($el.href)"
-                                            >Open in Images</a></div>
+                                            >Open in Images</a>
+                                        </div>
                                     </article>
                                 </template></div>
                         </section>

@@ -103,6 +103,7 @@ class VideoController extends Controller
         $ids = [];
         foreach ($story->pages()->get() as $page) {
             foreach ($page->visual_document['visuals'] ?? [] as $visual) {
+                if (!empty($visual['background_video_id'])) $ids[] = $visual['background_video_id'];
                 if (!empty($visual['intro_video_id'])) $ids[] = $visual['intro_video_id'];
                 foreach ($visual['hotspots'] ?? [] as $area) {
                     if (!empty($area['action_video_id'])) $ids[] = $area['action_video_id'];
@@ -148,6 +149,11 @@ class VideoController extends Controller
                             $document['visuals'][$index]['hotspots'][$areaIndex]['action_video_id'] = null;
                             $changed = true;
                         }
+                    }
+                    if (($visual['background_video_id'] ?? null) === $job->id) {
+                        $document['visuals'][$index]['background_video_id'] = null;
+                        $document['visuals'][$index]['background_video_enabled'] = false;
+                        $changed = true;
                     }
                     if (($visual['intro_video_id'] ?? null) === $job->id) {
                         $document['visuals'][$index]['intro_video_id'] = null;

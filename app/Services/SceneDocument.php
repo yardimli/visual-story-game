@@ -14,8 +14,13 @@ class SceneDocument {
   $stateRules['visuals.*.intro_video_repeat']='sometimes|boolean';
   $stateRules['visuals.*.hotspots.*.action_video_id']=['sometimes','nullable','uuid',\Illuminate\Validation\Rule::exists('video_generations','id')->where('story_id',$story->id)->where('status','completed')];
   $stateRules['visuals.*.hotspots.*.action_video_pause_music']='sometimes|boolean';
+  $stateRules['visuals.*.intro_video_muted']='sometimes|boolean';
   $stateRules['visuals.*.intro_video_pause_music']='sometimes|boolean';
   $stateRules['visuals.*.intro_video_id']=['sometimes','nullable','uuid',\Illuminate\Validation\Rule::exists('video_generations','id')->where('story_id',$story->id)->where('status','completed')];
+  $stateRules['visuals.*.background_video_id']=$stateRules['visuals.*.intro_video_id'];
+  $stateRules['visuals.*.background_video_enabled']='sometimes|boolean';
+  $stateRules['visuals.*.background_video_muted']='sometimes|boolean';
+  $stateRules['visuals.*.background_video_loops']='sometimes|integer|min:1|max:99';
   $stateRules['visuals.*.music_mode']='sometimes|in:keep,replace,stop';
   $stateRules['visuals.*.music_id']=['sometimes','nullable','integer',\Illuminate\Validation\Rule::exists('story_sounds','id')->where('story_id',$story->id)];
   $stateRules['visuals.*.music_loop']='sometimes|boolean';$stateRules['visuals.*.sound_loop']='sometimes|boolean';
@@ -25,7 +30,7 @@ class SceneDocument {
    foreach(['x','y','width','height'] as $axis)$stateRules[$path.'.'.$axis]='required_with:'.$path.'|numeric|min:'.(in_array($axis,['width','height'])?'0.005':'0').'|max:1';
   }
   $v=Validator::make($document,$stateRules+[
-   'visuals'=>'present|array|max:100', 'visuals.*'=>'array:auto_advance,scene_type,dialog_frames,dialog_layout,id,name,kind,intro_video_id,intro_video_repeat,intro_video_pause_music,music_mode,music_id,music_loop,action_sound_id,sound_id,sound_volume,sound_loop,asset_id,prompt,video_prompt,hotspots,actions,description,description_position,skip_rules,dialog_background,dialog_border,dialog_footer',
+   'visuals'=>'present|array|max:100', 'visuals.*'=>'array:background_video_id,background_video_enabled,background_video_muted,background_video_loops,auto_advance,scene_type,dialog_frames,dialog_layout,id,name,kind,intro_video_id,intro_video_repeat,intro_video_pause_music,intro_video_muted,music_mode,music_id,music_loop,action_sound_id,sound_id,sound_volume,sound_loop,asset_id,prompt,video_prompt,hotspots,actions,description,description_position,description_width,skip_rules,dialog_background,dialog_border,dialog_footer',
    'visuals.*.id'=>'required|uuid|distinct','visuals.*.name'=>'required|string|max:160','visuals.*.kind'=>'required|in:scene,object',
    'visuals.*.auto_advance'=>'sometimes|array:enabled,delay_seconds,target_page_id,target_scene_id',
    'visuals.*.auto_advance.enabled'=>'required_with:visuals.*.auto_advance|boolean',
@@ -127,7 +132,8 @@ class SceneDocument {
    'visuals.*.hotspots.*.target_scene_id'=>'sometimes|nullable|uuid',
    'visuals.*.hotspots.*.target_page_id'=>'sometimes|nullable|integer',
    'visuals.*.hotspots.*.target_id'=>'nullable|uuid','visuals.*.hotspots.*.object_id'=>'nullable|uuid','visuals.*.hotspots.*.overlay'=>'required|boolean',
-   'visuals.*.description_position'=>'sometimes|in:top,bottom',
+   'visuals.*.description_position'=>'sometimes|in:top,bottom,top_left,top_right,bottom_left,bottom_right',
+   'visuals.*.description_width'=>'sometimes|integer|in:100,90,80,70,60,50,40',
    'visuals.*.hotspots.*.description_position'=>'sometimes|in:top,bottom,area_top,area_bottom',
    'visuals.*.hotspots.*.inventory_rules.*.description_position'=>'sometimes|in:top,bottom',
    'visuals.*.hotspots.*.choices.*.description_position'=>'sometimes|in:top,bottom,area_top,area_bottom',

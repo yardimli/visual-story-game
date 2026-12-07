@@ -125,7 +125,11 @@ export function sceneMedia(player, scene, objects = player.gameObjects) {
     // Actions may become available after flags or inventory change. Load every
     // video assigned to this scene before enabling play, not just its intro.
     const videoIds = new Set(
-        [scene.intro_video_id, ...(scene.hotspots || []).map((area) => area.action_video_id)].filter(Boolean),
+        [
+            scene.intro_video_id,
+            scene.background_video_enabled ? scene.background_video_id : null,
+            ...(scene.hotspots || []).map((area) => area.action_video_id),
+        ].filter(Boolean),
     );
     for (const video of player.videos || []) {
         if (videoIds.has(video.id) && video.url) entries.push({ url: video.url, kind: 'video' });

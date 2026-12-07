@@ -1,7 +1,7 @@
 <div
     class="dialog-scene-layout"
     :class="{ 'dialog-portrait-right': dialogPortraitPosition()==='right' }"
-    x-data="animatedDescription({ persistent: true, autoSpeak: false })"
+    x-data="animatedDescription({ persistent: true, autoSpeak: false, wordByWord: true })"
     x-effect="play(preview && !sceneTransition && !introVideo ? dialogFrame()?.text || '' : '', 'bottom', dialogKey())"
     x-show="preview && !sceneTransition && !introVideo && dialogFrame()"
     @description-complete.stop="dialogFrameCompleted($event.detail.key)"
@@ -53,10 +53,7 @@
                     <template
                         x-for="(word,index) in words"
                         :key="signature + ':' + index"
-                    ><span data-description-word><span
-                                :class="{ 'description-typing-word': activeWord(index) }"
-                                x-text="visibleWord(index)"
-                            ></span><span
+                    ><span data-description-word><span x-text="visibleWord(index)"></span><span
                                 class="description-word-pending"
                                 aria-hidden="true"
                                 x-text="pendingWord(index)"

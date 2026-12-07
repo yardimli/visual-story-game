@@ -264,7 +264,9 @@ export function sceneEditor(options) {
                     this.introVideosLoading = false;
                 }
             },
-            openIntroVideoPicker(area = null) {
+            videoPickerBackground: false,
+            openIntroVideoPicker(area = null, background = false) {
+                this.videoPickerBackground = background;
                 this.videoPickerAreaId = area?.id || null;
                 this.$refs.introVideoPicker.showModal();
                 this.loadIntroVideos();
@@ -273,7 +275,8 @@ export function sceneEditor(options) {
                 if (this.videoPickerAreaId) {
                     const area = this.visual.hotspots.find((h) => h.id === this.videoPickerAreaId);
                     if (area) area.action_video_id = id;
-                } else this.visual.intro_video_id = id;
+                } else if (this.videoPickerBackground) this.visual.background_video_id = id;
+                else this.visual.intro_video_id = id;
                 this.changed();
                 this.$refs.introVideoPicker.close();
             },

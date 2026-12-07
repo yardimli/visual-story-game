@@ -1,46 +1,64 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chatDrafts } from '../resources/js/chat-drafts.js';
-test('drafts survive tab changes and reloads, isolate users and stories, and clear only the sent tab', () => {
+test('one draft follows every page and tab while isolating users and stories', () => {
     const prior = globalThis.localStorage;
     const values = new Map();
     globalThis.localStorage = {
-        getItem: (k) => values.get(k) || null,
+        getItem: (k) => values.get(k) ?? null,
         setItem: (k, v) => values.set(k, v),
-        removeItem: (k) => values.delete(k),
     };
     try {
-        const d = { ...chatDrafts({ userId: 1, storyId: 2 }), prompt: '' };
+        const make = (userId = 1, storyId = 2) => ({ ...chatDrafts({ userId, storyId }), prompt: '' });
+        const d = make();
         d.prompt = 'Plan text';
         d.savePrompt();
-        d.switchDraftTab('visuals');
-        assert.equal(d.prompt, '');
-        d.prompt = 'Scene text';
-        d.savePrompt();
-        const sentKey = d.draftKey();
-        d.switchDraftTab('page');
-        assert.equal(d.prompt, 'Plan text');
-        const reload = { ...chatDrafts({ userId: 1, storyId: 2 }), prompt: '' };
+        const nextPage = make();
+        nextPage.loadPrompt();
+        assert.equal(nextPage.prompt, 'Plan text');
+        nextPage.prompt = 'Updated text';
+        nextPage.savePrompt();
+        const nextTab = make();
+        nextTab.loadPrompt();
+        assert.equal(nextTab.prompt, 'Updated text');
+        nextTab.clearSentDraft(nextTab.draftKey(), 'Old message');
+        assert.equal(nextTab.prompt, 'Updated text');
+        for (const other of [make(2, 2), make(1, 3)]) {
+            other.loadPrompt();
+            assert.equal(other.prompt, '');
+        }
+        nextTab.clearSentDraft(nextTab.draftKey(), 'Updated text');
+        const reload = make();
         reload.loadPrompt();
-        assert.equal(reload.prompt, 'Plan text');
-        d.clearSentDraft(sentKey, 'Scene text');
-        assert.equal(d.prompt, 'Plan text');
-        d.switchDraftTab('visuals');
-        assert.equal(d.prompt, '');
-        d.prompt = 'New draft';
-        d.savePrompt();
-        d.clearSentDraft(sentKey, 'Old text');
-        assert.equal(d.prompt, 'New draft');
-        const other = { ...chatDrafts({ userId: 2, storyId: 2 }), prompt: '' };
-        other.loadPrompt();
-        assert.equal(other.prompt, '');
-        d.clearSentDraft(sentKey, 'New draft');
-        assert.equal(values.has(sentKey), false);
-        assert.equal(d.prompt, '');
+        assert.equal(reload.prompt, '');
     } finally {
         globalThis.localStorage = prior;
     }
 });
+
+test('legacy draft migration prioritizes the current tab and never resurrects sent drafts', () => {
+    const prior = globalThis.localStorage,
+        oldWindow = globalThis.window;
+    const values = new Map([
+        ['vsg-chat-draft:1:2:page', 'Plan'],
+        ['vsg-chat-draft:1:2:images', 'Image prompt'],
+    ]);
+    globalThis.localStorage = { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) };
+    globalThis.window = { location: { href: 'https://example.test/stories/2/pages/3/image-studio' } };
+    try {
+        const d = { ...chatDrafts({ userId: 1, storyId: 2 }), prompt: '' };
+        d.loadPrompt();
+        assert.equal(d.prompt, 'Image prompt');
+        d.clearSentDraft(d.draftKey(), 'Image prompt');
+        d.loadPrompt();
+        assert.equal(d.prompt, '');
+        assert.equal(values.get('vsg-chat-draft:1:2:page'), 'Plan');
+    } finally {
+        globalThis.localStorage = prior;
+        globalThis.window = oldWindow;
+    }
+});
+
 test('draft storage failures do not stop chat', () => {
     const prior = globalThis.localStorage;
     globalThis.localStorage = {

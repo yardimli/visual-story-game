@@ -2444,3 +2444,5 @@ html.paper .object-preview-dialog.inventory-inspection-dialog {
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .dialog-name-above .dialog-scene-text { padding-top: max(20px, var(--ui-dialog-padding-top, 20px)); }
+
+.scene-background-video { z-index: 2; pointer-events: none; }

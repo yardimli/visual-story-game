@@ -34,6 +34,35 @@ class DialogSceneTest extends TestCase {
   $this->assertFalse($p->fresh()->visual_document['visuals'][0]['auto_advance']['enabled']);
  }
 
+ public function test_scene_description_position_and_width_round_trip():void {
+  [$s,$p,$c,$a,$doc]=$this->setupDialog();$doc['visuals'][0]['scene_type']='normal';unset($doc['visuals'][0]['dialog_frames']);
+  foreach(['top','bottom','top_left','top_right','bottom_left','bottom_right'] as $position){
+   $doc['visuals'][0]['description_position']=$position;$doc['visuals'][0]['description_width']=70;
+   $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertOk();
+   $this->assertSame($position,$p->fresh()->visual_document['visuals'][0]['description_position']);
+   $this->assertSame(70,$p->fresh()->visual_document['visuals'][0]['description_width']);
+  }
+  $doc['visuals'][0]['description_width']=35;
+  $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertUnprocessable();
+ }
+
+ public function test_scene_video_mute_round_trips_to_player():void {
+  [$s,$p,$c,$a,$doc]=$this->setupDialog();$doc['visuals'][0]['intro_video_muted']=true;
+  $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertOk();
+  $this->assertTrue($p->fresh()->visual_document['visuals'][0]['intro_video_muted']);
+  $this->get(route('stories.play',[$s,'page'=>$p->id]))->assertOk()->assertViewHas('game',fn($game)=>$game['pages'][0]['visuals'][0]['intro_video_muted']===true);
+ }
+
+ public function test_background_video_settings_validate_and_reach_player():void {
+  [$s,$p,$c,$a,$doc]=$this->setupDialog();
+  $doc['visuals'][0]['background_video_enabled']=true;$doc['visuals'][0]['background_video_muted']=true;$doc['visuals'][0]['background_video_loops']=3;
+  $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertOk();
+  $this->get(route('stories.play',[$s,'page'=>$p->id]))->assertOk()->assertViewHas('game',fn($game)=>$game['pages'][0]['visuals'][0]['background_video_loops']===3);
+  foreach([0,100,1.5] as $count){$doc['visuals'][0]['background_video_loops']=$count;$this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertUnprocessable();}
+  $doc['visuals'][0]['background_video_loops']=99;$doc['visuals'][0]['background_video_id']=(string)Str::uuid();
+  $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertUnprocessable();
+ }
+
  public function test_dialog_round_trips_with_references_audio_drafts_and_player():void {
   [$s,$p,$c,$a,$doc]=$this->setupDialog();
   $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertOk();

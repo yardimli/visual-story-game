@@ -182,9 +182,13 @@ export function gameRuntime() {
                 return;
             }
             this.sceneIntroText = '';
-            this.beginVideoPlayback(video, this.displayed?.intro_video_pause_music === true);
+            this.beginVideoPlayback(
+                video,
+                this.displayed?.intro_video_pause_music === true,
+                this.displayed?.intro_video_muted === true,
+            );
         },
-        beginVideoPlayback(video, pauseMusic = false) {
+        beginVideoPlayback(video, pauseMusic = false, muted = false) {
             this.introVideoBlocked = false;
             this.introVideoFailed = false;
             this.introVideoLoading = true;
@@ -192,11 +196,11 @@ export function gameRuntime() {
                 .filter(([channel, audio]) => audio && !audio.paused && (channel !== 'music' || pauseMusic))
                 .map(([, audio]) => audio);
             this.pausedVideoAudio.forEach((audio) => audio.pause());
-            this.introVideo = { ...video, url: mediaCache.url(video.url) };
+            this.introVideo = { ...video, muted, url: mediaCache.url(video.url) };
         },
         async playIntroVideo(element) {
             if (!this.introVideo) return;
-            element.muted = !!this.audioMuted;
+            element.muted = !!this.audioMuted || this.introVideo.muted === true;
             try {
                 await element.play();
                 this.introVideoBlocked = false;
@@ -328,7 +332,55 @@ export function gameRuntime() {
             };
             wait();
         },
+        backgroundVideo: null,
+        backgroundVideoLoops: 0,
+        backgroundVideoBlocked: false,
+        prepareBackgroundVideo() {
+            this.stopBackgroundVideo();
+            const scene = this.displayed;
+            const video =
+                scene?.background_video_enabled && this.videos.find((v) => v.id === scene.background_video_id && v.url);
+            if (video)
+                this.backgroundVideo = {
+                    ...video,
+                    url: mediaCache.url(video.url),
+                    key: this.previewPageId + ':' + scene.id,
+                    muted: scene.background_video_muted === true,
+                    count: Math.max(1, Math.min(99, Number(scene.background_video_loops ?? 99))),
+                };
+        },
+        stopBackgroundVideo() {
+            this.$refs?.backgroundVideoPlayer?.pause();
+            this.backgroundVideo = null;
+            this.backgroundVideoLoops = 0;
+            this.backgroundVideoBlocked = false;
+        },
+        async playBackgroundVideo(element) {
+            const video = this.backgroundVideo;
+            if (!video || element.dataset.sceneKey !== video.key) return;
+            element.muted = !!this.audioMuted || video.muted;
+            if (!this.preview || this.sceneTransition || this.introVideo) {
+                element.pause();
+                return;
+            }
+            try {
+                if (element.paused) await element.play();
+                if (this.backgroundVideo === video) this.backgroundVideoBlocked = false;
+            } catch {
+                if (this.backgroundVideo === video) this.backgroundVideoBlocked = true;
+            }
+        },
+        backgroundVideoEnded(element) {
+            if (!this.backgroundVideo || element.dataset.sceneKey !== this.backgroundVideo.key) return;
+            this.backgroundVideoLoops++;
+            if (this.backgroundVideoLoops >= this.backgroundVideo.count) this.stopBackgroundVideo();
+            else {
+                element.currentTime = 0;
+                this.playBackgroundVideo(element);
+            }
+        },
         prepareSceneIntro() {
+            this.prepareBackgroundVideo();
             this.cancelAutoAdvance();
             if (this.displayed?.scene_type === 'dialog') {
                 this.sceneIntroText = '';
@@ -1177,7 +1229,11 @@ export function gameRuntime() {
                     this.narrationVersion++;
                     this.sceneTransition = false;
                     this.transitionPhase = null;
-                    this.beginVideoPlayback(video, target.intro_video_pause_music === true);
+                    this.beginVideoPlayback(
+                        video,
+                        target.intro_video_pause_music === true,
+                        target.intro_video_muted === true,
+                    );
                     return;
                 }
                 this.transitionPhase = 'out';
@@ -1356,6 +1412,7 @@ export function gameRuntime() {
             if (this.preview && !this.$refs?.previewDialog?.open) this.$refs?.previewDialog?.showModal();
         },
         closePreview() {
+            this.stopBackgroundVideo();
             this.cancelDialogScene();
             this.$refs?.introVideoPlayer?.pause();
             this.introVideo = null;

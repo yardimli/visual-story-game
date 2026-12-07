@@ -42,7 +42,7 @@
                         @playing="introVideoLoading=false"
                         playsinline
                         preload="auto"
-                        x-effect="$el.muted=audioMuted;if(!sceneTransition)$nextTick(()=>playIntroVideo($el))"
+                        x-effect="$el.muted=audioMuted || introVideo?.muted === true;if(!sceneTransition)$nextTick(()=>playIntroVideo($el))"
                         @ended="finishIntroVideo()"
                         x-on:error="introVideoFailed=true"
                     ></video>
@@ -141,6 +141,26 @@
                             :class="outgoingScene ? 'scene-fade-in' : ''"
                             draggable="false"
                         ></template>
+                    <template x-if="backgroundVideo">
+                        <video
+                            x-ref="backgroundVideoPlayer"
+                            :src="backgroundVideo.url"
+                            :data-scene-key="backgroundVideo.key"
+                            class="game-scene-video scene-background-video"
+                            playsinline
+                            preload="auto"
+                            aria-label="Scene background video"
+                            x-effect="audioMuted;sceneTransition;introVideo;preview;$nextTick(()=>playBackgroundVideo($el))"
+                            @ended="backgroundVideoEnded($el)"
+                            x-on:error="stopBackgroundVideo()"
+                        ></video>
+                    </template>
+                    <button
+                        x-show="backgroundVideoBlocked"
+                        type="button"
+                        class="btn-secondary absolute left-3 top-3 z-50"
+                        @click.stop="playBackgroundVideo($refs.backgroundVideoPlayer)"
+                    >Play background video</button>
                     <template x-if="outgoingScene && asset(outgoingScene.asset_id)">
                         <div
                             class="preview-outgoing-image"
@@ -192,6 +212,7 @@
                         @include('game.description', [
                             'text' => "preview && !sceneTransition && !introVideo ? sceneIntroText : ''",
                             'position' => "displayed?.description_position || 'top'",
+                            'descriptionWidth' => 'displayed?.description_width ?? 80',
                             'identity' => "previewPageId+':'+previewId",
                             'extraClass' => 'scene-narration',
                             'sceneIndependent' => true,

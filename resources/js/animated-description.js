@@ -3,6 +3,8 @@ let activeDescription = null;
 export function animatedDescription(options = {}) {
     return {
         independentScene: !!options.independentScene,
+        wordByWord: !!options.wordByWord,
+        widthPercent: 80,
         persistent: !!options.persistent,
         separateActions: !!options.separateActions,
         actionHeight: 0,
@@ -30,7 +32,9 @@ export function animatedDescription(options = {}) {
             for (const side of ['top', 'bottom'])
                 stage.style.setProperty(
                     '--scene-' + side + '-space',
-                    this.visible && this.placement === side ? this.height + this.actionHeight + 12 + 'px' : '0px',
+                    this.visible && this.placement.split('_')[0] === side
+                        ? this.height + this.actionHeight + 12 + 'px'
+                        : '0px',
                 );
         },
         completed: false,
@@ -43,18 +47,26 @@ export function animatedDescription(options = {}) {
         letterCount: 0,
         totalLetters: 0,
         visibleWord(index) {
-            return (this.letters[index] || []).slice(0, Math.max(0, this.letterCount - this.wordStarts[index])).join('');
+            return (this.letters[index] || [])
+                .slice(0, Math.max(0, this.letterCount - this.wordStarts[index]))
+                .join('');
         },
         pendingWord(index) {
             return (this.letters[index] || []).slice(Math.max(0, this.letterCount - this.wordStarts[index])).join('');
         },
         activeWord(index) {
-            return !this.completed && this.letterCount > this.wordStarts[index] &&
-                (index === this.words.length - 1 || this.letterCount <= this.wordStarts[index + 1]);
+            return (
+                !this.wordByWord &&
+                !this.completed &&
+                this.letterCount > this.wordStarts[index] &&
+                (index === this.words.length - 1 || this.letterCount <= this.wordStarts[index + 1])
+            );
         },
         setLetters(count) {
             this.letterCount = Math.min(count, this.totalLetters);
-            this.count = this.wordStarts.filter((start, i) => start + this.letters[i].length <= this.letterCount).length;
+            this.count = this.wordStarts.filter(
+                (start, i) => start + this.letters[i].length <= this.letterCount,
+            ).length;
         },
         count: 0,
         visible: false,
@@ -74,6 +86,23 @@ export function animatedDescription(options = {}) {
         },
         get boxStyle() {
             const totalHeight = this.height + this.actionHeight;
+            if (this.independentScene) {
+                const [side, alignment = 'center'] = this.placement.split('_');
+                const width = [100, 90, 80, 70, 60, 50, 40].includes(Number(this.widthPercent))
+                    ? Number(this.widthPercent)
+                    : 80;
+                return {
+                    height: totalHeight + 'px',
+                    visibility: this.measured && this.visible ? 'visible' : 'hidden',
+                    width: width + '%',
+                    maxWidth: 'calc(100% - 24px)',
+                    top: side === 'bottom' ? 'auto' : '12px',
+                    bottom: side === 'bottom' ? '68px' : 'auto',
+                    left: alignment === 'right' ? 'auto' : alignment === 'left' ? '12px' : '50%',
+                    right: alignment === 'right' ? '12px' : 'auto',
+                    transform: alignment === 'center' ? 'translateX(-50%)' : 'none',
+                };
+            }
             if (!this.anchor || !['area_top', 'area_bottom'].includes(this.placement))
                 return {
                     height: totalHeight + 'px',
@@ -114,14 +143,33 @@ export function animatedDescription(options = {}) {
             this.identity = key;
             this.completed = false;
             this.stop();
-            this.placement = ['bottom', 'area_top', 'area_bottom'].includes(position) ? position : 'top';
+            this.placement = [
+                'bottom',
+                'top_left',
+                'top_right',
+                'bottom_left',
+                'bottom_right',
+                'area_top',
+                'area_bottom',
+            ].includes(position)
+                ? position
+                : 'top';
             this.anchor = area;
             this.updateBounds();
             this.words = String(text || '').match(/\S+\s*/g) || [];
-            const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, {granularity: 'grapheme'}) : null;
-            this.letters = this.words.map(word => segmenter ? Array.from(segmenter.segment(word), item => item.segment) : Array.from(word));
+            const segmenter =
+                typeof Intl.Segmenter === 'function'
+                    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+                    : null;
+            this.letters = this.words.map((word) =>
+                segmenter ? Array.from(segmenter.segment(word), (item) => item.segment) : Array.from(word),
+            );
             this.totalLetters = 0;
-            this.wordStarts = this.letters.map(letters => { const start = this.totalLetters; this.totalLetters += letters.length; return start; });
+            this.wordStarts = this.letters.map((letters) => {
+                const start = this.totalLetters;
+                this.totalLetters += letters.length;
+                return start;
+            });
             this.letterCount = 0;
             this.count = 0;
             this.height = 0;
@@ -148,15 +196,26 @@ export function animatedDescription(options = {}) {
                 // Follow the playback clock so buffering, pauses and playback-rate
                 // changes cannot make the text run ahead of the narration.
                 const duration = Number(audio.duration);
-                const progress = Number.isFinite(duration) && duration > 0
-                    ? Math.max(0, Math.min(1, (Number(audio.currentTime) || 0) / duration))
-                    : 0;
-                this.setLetters(Math.max(this.letterCount, 1 + Math.floor(progress * (this.totalLetters - 1))));
+                const progress =
+                    Number.isFinite(duration) && duration > 0
+                        ? Math.max(0, Math.min(1, (Number(audio.currentTime) || 0) / duration))
+                        : 0;
+                if (this.wordByWord) {
+                    const count = Math.max(
+                        this.count,
+                        Math.min(this.words.length, 1 + Math.floor(progress * (this.words.length - 1))),
+                    );
+                    this.setLetters(this.wordStarts[count - 1] + this.letters[count - 1].length);
+                } else this.setLetters(Math.max(this.letterCount, 1 + Math.floor(progress * (this.totalLetters - 1))));
+            } else if (this.wordByWord) {
+                const index = Math.min(this.count, this.words.length - 1);
+                this.setLetters(this.wordStarts[index] + this.letters[index].length);
             } else {
                 this.setLetters(this.letterCount + 1);
             }
             this.measure();
-            if (this.count < this.words.length) this.wordTimer = setTimeout(() => this.step(), audio ? 16 : 25);
+            if (this.count < this.words.length)
+                this.wordTimer = setTimeout(() => this.step(), audio ? 16 : this.wordByWord ? 180 : 25);
             else this.scheduleHide();
         },
         measure() {
@@ -166,18 +225,33 @@ export function animatedDescription(options = {}) {
                 if (content) {
                     const panel = this.$refs.textBox || this.$refs.box;
                     const style = panel && globalThis.getComputedStyle?.(panel);
-                    const inset = style ? ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth']
-                        .reduce((sum, key) => sum + (parseFloat(style[key]) || 0), 0) : 24;
-                    this.actionHeight = this.separateActions ? (this.$refs.actions?.offsetHeight || 0) : 0;
-                    this.height = Math.min(250, this.boundsHeight ? Math.max(inset, this.boundsHeight - this.actionHeight) : 250, content.scrollHeight + inset);
+                    const inset = style
+                        ? ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce(
+                              (sum, key) => sum + (parseFloat(style[key]) || 0),
+                              0,
+                          )
+                        : 24;
+                    this.actionHeight = this.separateActions ? this.$refs.actions?.offsetHeight || 0 : 0;
+                    this.height = Math.min(
+                        250,
+                        this.boundsHeight ? Math.max(inset, this.boundsHeight - this.actionHeight) : 250,
+                        content.scrollHeight + inset,
+                    );
                     this.measured = true;
                     this.syncSceneSpace();
                     const box = this.$refs.scroll || this.$refs.textBox || this.$refs.box,
-                        word = content.querySelectorAll?.('[data-description-word]')[Math.max(0, this.wordStarts.findLastIndex(start => start < this.letterCount))];
+                        word =
+                            content.querySelectorAll?.('[data-description-word]')[
+                                Math.max(
+                                    0,
+                                    this.wordStarts.findLastIndex((start) => start < this.letterCount),
+                                )
+                            ];
                     if (box && word) {
-                        const bottom = word.getBoundingClientRect && box.getBoundingClientRect
-                            ? word.getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop
-                            : word.offsetTop + word.offsetHeight;
+                        const bottom =
+                            word.getBoundingClientRect && box.getBoundingClientRect
+                                ? word.getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop
+                                : word.offsetTop + word.offsetHeight;
                         if (bottom > box.scrollTop + box.clientHeight - 12)
                             box.scrollTop = bottom - box.clientHeight + 12;
                     } else if (box && this.height < 250) box.scrollTop = 0;

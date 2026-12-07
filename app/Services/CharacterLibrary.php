@@ -23,6 +23,7 @@ class CharacterLibrary
             return array_merge($view,[
                 'asset_id'=>$asset?->id,'image_id'=>$view['image_id']??null,'url'=>$asset?route('assets.show',$asset):null,
                 'status'=>$asset?'ready':($job?->status??'not_rendered'),'error'=>$job?->error,
+                'rendered_ratio'=>$job?->payload['aspect_ratio']??null,
                 'image_url'=>$job?route('images.studio',[$story,$job->story_page_id,'image'=>$job->id,'open'=>1]):null,
             ]);
         };

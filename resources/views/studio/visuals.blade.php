@@ -488,6 +488,11 @@
                                     </button>
                                     <label class="inline-flex w-fit items-center gap-2 text-xs font-normal"><input
                                             type="checkbox"
+                                            :checked="visual.intro_video_muted === true"
+                                            @change="visual.intro_video_muted=$event.target.checked;changed()"
+                                        >Mute video audio</label>
+                                    <label class="inline-flex w-fit items-center gap-2 text-xs font-normal"><input
+                                            type="checkbox"
                                             :checked="visual.intro_video_repeat === true"
                                             @change="visual.intro_video_repeat=$event.target.checked;changed()"
                                         >Play video each time the scene loads</label>
@@ -496,6 +501,36 @@
                                             :checked="visual.intro_video_pause_music === true"
                                             @change="visual.intro_video_pause_music=$event.target.checked;changed()"
                                         >Pause game music while video is playing</label>
+                                </div>
+                                <div class="field min-w-0"><span>Scene background video</span>
+                                    <label class="inline-flex items-center gap-2 text-xs font-normal"><input
+                                            type="checkbox"
+                                            :checked="visual.background_video_enabled === true"
+                                            @change="visual.background_video_enabled=$event.target.checked;visual.background_video_loops ??= 99;changed()"
+                                        >Loop video in the background</label>
+                                    <button
+                                        type="button"
+                                        class="btn-secondary"
+                                        @click="openIntroVideoPicker(null,true)"
+                                        :disabled="!visual.background_video_enabled"
+                                        x-text="introVideos.find(v=>v.id===visual.background_video_id)?.name || 'Choose background video'"
+                                    ></button>
+                                    <label class="inline-flex items-center gap-2 text-xs font-normal"><input
+                                            type="checkbox"
+                                            :checked="visual.background_video_muted === true"
+                                            @change="visual.background_video_muted=$event.target.checked;changed()"
+                                            :disabled="!visual.background_video_enabled"
+                                        >Mute background video audio</label>
+                                    <label class="field">Loop count<input
+                                            type="number"
+                                            min="1"
+                                            max="99"
+                                            step="1"
+                                            :value="visual.background_video_loops ?? 99"
+                                            @input="visual.background_video_loops=Number($event.target.value);changed()"
+                                            :disabled="!visual.background_video_enabled"
+                                        ></label>
+                                    <small>The scene image appears after this many full plays.</small>
                                 </div><label class="field min-w-0">Scene entry sound<div
                                         class="audio-select-row"
                                         x-data="audioPreview('scenes')"
@@ -789,23 +824,33 @@
                                         class="text-xs font-semibold"
                                         :for="'scene-description-' + visual.id"
                                     >Description</label>
-                                    <div
-                                        class="flex flex-wrap items-center gap-4"
-                                        role="radiogroup"
-                                        aria-label="Description position"
-                                    ><label class="area-checkbox"><input
-                                                type="radio"
-                                                :name="'scene-description-position-' + visual.id"
-                                                value="top"
-                                                :checked="(visual.description_position || 'top') === 'top'"
-                                                @change="visual.description_position='top';changed()"
-                                            ><span>Show top</span></label><label class="area-checkbox"><input
-                                                type="radio"
-                                                :name="'scene-description-position-' + visual.id"
-                                                value="bottom"
-                                                :checked="visual.description_position === 'bottom'"
-                                                @change="visual.description_position='bottom';changed()"
-                                            ><span>Show bottom</span></label></div>
+                                    <div class="flex flex-wrap items-center gap-4">
+                                        <label class="field">Description placement<select
+                                                :value="visual.description_position || 'top'"
+                                                @change="visual.description_position=$event.target.value;changed()"
+                                            >
+                                                <option value="top">Top center</option>
+                                                <option value="bottom">Bottom center</option>
+                                                <option value="top_left">Top left</option>
+                                                <option value="top_right">Top right</option>
+                                                <option value="bottom_left">Bottom left</option>
+                                                <option value="bottom_right">Bottom right</option>
+                                            </select></label>
+                                        <label class="field">Description width<select
+                                                :value="visual.description_width ?? 80"
+                                                @change="visual.description_width=Number($event.target.value);changed()"
+                                            >
+                                                <template
+                                                    x-for="width in [100,90,80,70,60,50,40]"
+                                                    :key="width"
+                                                >
+                                                    <option
+                                                        :value="width"
+                                                        x-text="width+'%'"
+                                                    ></option>
+                                                </template>
+                                            </select></label>
+                                    </div>
                                 </div>
                                 <div class="field">
                                     <textarea
@@ -863,8 +908,6 @@
                                 </div>
                             </template>
                         </fieldset>
-
-
 
                         <div class="flex items-center justify-between gap-3">
                             <h3 class="font-semibold">Scene skip rules</h3><button
@@ -1929,7 +1972,7 @@
                         class="block w-full rounded-xl border border-stone-300 p-4 text-left dark:border-stone-600"
                         @click="selectIntroVideo(video.id)"
                         :aria-pressed="(videoPickerAreaId ? visual?.hotspots.find(h => h.id === videoPickerAreaId)?.action_video_id :
-                            visual?.intro_video_id) === video.id"
+                            (videoPickerBackground ? visual?.background_video_id : visual?.intro_video_id)) === video.id"
                     >
                         <strong
                             class="mb-3 block"

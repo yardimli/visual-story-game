@@ -101,13 +101,17 @@ export function studioAutosave(initialRevision, options = {}) {
         },
         async switchTab(next) {
             if (
-                next === this.tab ||
+                (next === this.tab && next !== 'characters') ||
                 !['page', 'story', 'visuals', 'inventory', 'characters', 'audio', 'video'].includes(next)
             )
                 return;
             if (!(await this.flush())) return;
             const url = new URL(window.location.href);
             url.searchParams.set('tab', next);
+            if (next === 'characters') {
+                url.searchParams.delete('character');
+                url.searchParams.delete('character_set');
+            }
             if (this.activePageId) url.searchParams.set('page', this.activePageId);
             if (this.activePageId !== options.pageId) url.searchParams.delete('visual');
             url.searchParams.delete('test');
@@ -148,8 +152,6 @@ export function studioAutosave(initialRevision, options = {}) {
             this.timer = setTimeout(() => this.flush(), 400);
         },
         async flush() {
-            if (typeof window !== 'undefined' && window.vsgCharacters && !(await window.vsgCharacters.flush()))
-                return false;
             if (typeof window !== 'undefined' && window.vsgCharacters && !(await window.vsgCharacters.flush()))
                 return false;
             if (typeof window !== 'undefined' && window.vsgInventory && !(await window.vsgInventory.flush()))

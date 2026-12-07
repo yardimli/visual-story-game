@@ -41,12 +41,63 @@ export function characterLibrary(options) {
         },
         get parameterOptions() {
             const result = {};
-            for (const key of ['quality', 'resolution', 'aspect_ratio', 'background']) {
+            for (const key of ['quality', 'resolution', 'background']) {
                 const caps = this.endpoints.map((e) => e.supported_parameters?.[key]);
                 if (caps.length && caps.every((c) => c?.type === 'enum'))
                     result[key] = caps[0].values.filter((v) => caps.every((c) => c.values.includes(v)));
             }
             return result;
+        },
+        get aspectRatios() {
+            const caps = this.endpoints.map((e) => e.supported_parameters?.aspect_ratio);
+            return caps.length && caps.every((c) => c?.type === 'enum')
+                ? caps[0].values.filter((v) => caps.every((c) => c.values.includes(v)))
+                : [];
+        },
+        ratioFor(view = null) {
+            const desired =
+                (view || this.draft?.original)?.aspect_ratio ||
+                (view && ['Portraits', 'Expressions'].includes(view.group) ? '1:1' : '2:3');
+            if (!this.aspectRatios.length || this.aspectRatios.includes(desired)) return desired;
+            const value = (ratio) => {
+                const [w, h] = ratio.split(':').map(Number);
+                return w / h;
+            };
+            return (
+                [...this.aspectRatios]
+                    .filter((r) => Number.isFinite(value(r)))
+                    .sort((a, b) => Math.abs(value(a) - value(desired)) - Math.abs(value(b) - value(desired)))[0] ||
+                this.aspectRatios[0]
+            );
+        },
+        setRatio(view, ratio) {
+            (view || this.draft.original).aspect_ratio = ratio;
+            this.changed();
+        },
+        recordImageRatio(view, image) {
+            if (!image.naturalWidth || !image.naturalHeight) return;
+            const ratio = image.naturalWidth / image.naturalHeight;
+            const common = [
+                '1:1',
+                '2:3',
+                '3:2',
+                '3:4',
+                '4:3',
+                '9:16',
+                '16:9',
+                '4:5',
+                '5:4',
+                '1:2',
+                '2:1',
+                '1:3',
+                '3:1',
+                '21:9',
+            ];
+            view.display_ratio =
+                common.find((r) => {
+                    const [w, h] = r.split(':').map(Number);
+                    return Math.abs(w / h - ratio) < 0.015;
+                }) || ratio.toFixed(2) + ':1';
         },
         pending(view) {
             return ['queued', 'running', 'submitting'].includes(view?.status);
@@ -277,7 +328,7 @@ export function characterLibrary(options) {
         },
         cleanView(view) {
             const result = {};
-            for (const key of ['key', 'label', 'group', 'prompt', 'asset_id', 'image_id'])
+            for (const key of ['key', 'label', 'group', 'prompt', 'asset_id', 'image_id', 'aspect_ratio'])
                 if (view?.[key] != null) result[key] = view[key];
             // A rendered view is linked by its job; the resolved asset is presentation data.
             if (result.image_id) delete result.asset_id;
@@ -317,9 +368,12 @@ export function characterLibrary(options) {
                         speech_model: this.draft.speech_model || null,
                         speech_voice: this.draft.speech_model ? this.draft.speech_voice : null,
                         description: this.draft.description,
-                        original: original.image_id
-                            ? { image_id: original.image_id }
-                            : { asset_id: original.asset_id || null },
+                        original: {
+                            ...(original.image_id
+                                ? { image_id: original.image_id }
+                                : { asset_id: original.asset_id || null }),
+                            ...(original.aspect_ratio ? { aspect_ratio: original.aspect_ratio } : {}),
+                        },
                         sets: this.draft.sets.map((set) => ({
                             id: set.id,
                             name: set.name,
@@ -367,7 +421,12 @@ export function characterLibrary(options) {
                     set_id: view ? this.setId : null,
                     view_key: key,
                     model: this.model,
-                    settings: Object.fromEntries(Object.entries(this.settings).filter(([, v]) => v)),
+                    settings: {
+                        ...Object.fromEntries(
+                            Object.entries(this.settings).filter(([k, v]) => k !== 'aspect_ratio' && v),
+                        ),
+                        ...(this.aspectRatios.length ? { aspect_ratio: this.ratioFor(view) } : {}),
+                    },
                     request_key: crypto.randomUUID(),
                 });
                 await this.load();

@@ -14,6 +14,7 @@ export function selectableModels(models, modality = 'text') {
 }
 
 export function rememberedModel(key, fallback = '') {
+    if (key === 'vsg-image-model' && !fallback) fallback = 'openai/gpt-image-2.6-sunburst';
     try {
         return localStorage.getItem(key) || fallback;
     } catch (_) {

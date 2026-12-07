@@ -990,3 +990,36 @@ test('automatic scene advance waits for speech then the configured delay, includ
     p.sceneDescriptionCompleted('1:start');
     t.mock.timers.tick(3000);assert.equal(moves.length,0);
 });
+
+
+test('scene video mute is independent of global mute and resets for subsequent videos', async () => {
+    const player = gameRuntime();
+    player.editorPageId = player.previewPageId = 1;
+    player.preview = true;player.previewId = 'start';
+    player.document = {visuals:[{id:'start',kind:'scene',intro_video_id:'clip',intro_video_muted:true}]};
+    player.videos=[{id:'clip',url:'/clip.mp4'}];
+    player.audioMuted=false;
+    player.beginScenePresentation();
+    const element={muted:false,play:async()=>{}};
+    await player.playIntroVideo(element);assert.equal(element.muted,true);assert.equal(player.audioMuted,false);
+    player.beginVideoPlayback({id:'next',url:'/next.mp4'});
+    await player.playIntroVideo(element);assert.equal(element.muted,false);
+    player.audioMuted=true;await player.playIntroVideo(element);assert.equal(element.muted,true);
+});
+
+
+test('background video counts full plays, respects mute and falls back to the scene image', async () => {
+    const p=gameRuntime();p.editorPageId=p.previewPageId=1;p.previewId='scene';p.preview=true;
+    p.document={visuals:[{id:'scene',kind:'scene',asset_id:7,background_video_enabled:true,background_video_id:'clip',background_video_muted:true,background_video_loops:2}]};
+    p.videos=[{id:'clip',url:'/clip.mp4'}];
+    p.prepareBackgroundVideo();
+    let plays=0,pauses=0;
+    const el={dataset:{sceneKey:'1:scene'},paused:true,currentTime:4,play:async()=>{plays++;},pause:()=>{pauses++;}};
+    p.$refs={backgroundVideoPlayer:el};
+    await p.playBackgroundVideo(el);assert.equal(el.muted,true);assert.equal(plays,1);
+    p.backgroundVideoEnded(el);assert.equal(p.backgroundVideoLoops,1);assert.equal(el.currentTime,0);
+    p.backgroundVideoEnded(el);assert.equal(p.backgroundVideo,null);assert.equal(p.displayed.asset_id,7);assert.ok(pauses>0);
+    delete p.displayed.background_video_loops;p.prepareBackgroundVideo();assert.equal(p.backgroundVideo.count,99);
+    p.introVideo={id:'intro'};await p.playBackgroundVideo(el);assert.ok(pauses>1);
+    p.introVideo=null;p.stopBackgroundVideo();assert.equal(p.backgroundVideo,null);
+});

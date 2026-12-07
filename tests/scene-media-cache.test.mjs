@@ -187,3 +187,10 @@ test('startup excludes earlier unused objects but includes carried and reference
         ['/image2', '/image3', '/image4'],
     );
 });
+
+
+test('enabled background video is preloaded with scene assets', () => {
+    const p={assets:[],gameObjects:[],audioSounds:[],videos:[{id:'loop',url:'/loop.mp4'}]};
+    assert.deepEqual(sceneMedia(p,{background_video_enabled:true,background_video_id:'loop'}),[{url:'/loop.mp4',kind:'video'}]);
+    assert.deepEqual(sceneMedia(p,{background_video_enabled:false,background_video_id:'loop'}),[]);
+});

@@ -1,24 +1,35 @@
 export function chatDrafts(options) {
     return {
-        activeTab: 'page',
-        draftTabListener: null,
-        draftKey(tab = this.activeTab) {
-            return 'vsg-chat-draft:' + options.userId + ':' + (options.storyId || 'new') + ':' + tab;
-        },
-        initDrafts() {
-            const url = new URL(window.location.href);
-            this.activeTab = url.pathname.endsWith('/image-studio')
-                ? 'images'
-                : ['page', 'visuals', 'inventory', 'story'].includes(url.searchParams.get('tab'))
-                  ? url.searchParams.get('tab')
-                  : 'page';
-            this.loadPrompt();
-            this.draftTabListener = (event) => this.switchDraftTab(event.detail.tab);
-            window.addEventListener('vsg-editor-tab', this.draftTabListener);
+        draftKey() {
+            return 'vsg-chat-draft:' + options.userId + ':' + (options.storyId || 'new');
         },
         loadPrompt() {
             try {
-                this.prompt = localStorage.getItem(this.draftKey()) || '';
+                const key = this.draftKey();
+                let saved = localStorage.getItem(key);
+                if (saved === null) {
+                    // Adopt an existing tab draft once; keep the old keys as backups.
+                    const url = globalThis.window?.location?.href ? new URL(window.location.href) : null;
+                    const tab = url?.pathname.endsWith('/image-studio')
+                        ? 'images'
+                        : url?.searchParams.get('tab') || 'page';
+                    const tabs = [
+                        ...new Set([
+                            tab,
+                            'page',
+                            'visuals',
+                            'inventory',
+                            'story',
+                            'images',
+                            'characters',
+                            'audio',
+                            'video',
+                        ]),
+                    ];
+                    saved = tabs.map((name) => localStorage.getItem(key + ':' + name)).find(Boolean) || '';
+                    localStorage.setItem(key, saved);
+                }
+                this.prompt = saved;
             } catch {
                 this.prompt = '';
             }
@@ -26,24 +37,15 @@ export function chatDrafts(options) {
         },
         savePrompt(value = this.prompt) {
             try {
-                if (value) localStorage.setItem(this.draftKey(), value);
-                else localStorage.removeItem(this.draftKey());
+                // Retain an empty value so old per-tab drafts cannot reappear after sending.
+                localStorage.setItem(this.draftKey(), value || '');
             } catch {}
-        },
-        switchDraftTab(tab) {
-            if (tab === this.activeTab) return;
-            this.savePrompt();
-            this.activeTab = tab;
-            this.loadPrompt();
         },
         clearSentDraft(key, message) {
             try {
-                if (localStorage.getItem(key) === message) localStorage.removeItem(key);
+                if (localStorage.getItem(key) === message) localStorage.setItem(key, '');
             } catch {}
             if (this.draftKey() === key && this.prompt === message) this.prompt = '';
-        },
-        destroyDrafts() {
-            window.removeEventListener('vsg-editor-tab', this.draftTabListener);
         },
     };
 }

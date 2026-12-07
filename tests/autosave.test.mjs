@@ -5,7 +5,12 @@ import { studioAutosave } from '../resources/js/autosave.js';
 test('tab and page navigation save first and perform a full page load', async () => {
     const previous = globalThis.window;
     const navigations = [];
-    globalThis.window = { location: { href: 'https://example.test/stories/4/edit?page=12&tab=visuals&visual=scene', assign: (url) => navigations.push(new URL(url)) } };
+    globalThis.window = {
+        location: {
+            href: 'https://example.test/stories/4/edit?page=12&tab=visuals&visual=scene',
+            assign: (url) => navigations.push(new URL(url)),
+        },
+    };
     try {
         const state = studioAutosave(1, { tabs: true, pageId: 12 });
         state.tab = 'visuals';
@@ -21,7 +26,9 @@ test('tab and page navigation save first and perform a full page load', async ()
         await state.navigatePage(13);
         assert.equal(navigations[1].searchParams.get('page'), '13');
         assert.equal(navigations[1].searchParams.has('visual'), false);
-    } finally { globalThis.window = previous; }
+    } finally {
+        globalThis.window = previous;
+    }
 });
 
 test('serializes page and story saves and uses returned revisions', async () => {
@@ -110,4 +117,31 @@ test('returning to page plan scrolls only the editor to the active page after re
     callbacks.shift()();
     assert.equal(scrolls.length, 1);
     assert.equal(state.pending.size, 0);
+});
+
+test('Characters menu returns to the list even on the active tab and waits for saves', async () => {
+    const previous = globalThis.window;
+    const navigations = [];
+    globalThis.window = {
+        location: {
+            href: 'https://example.test/story?tab=characters&page=12&character=mira&character_set=winter',
+            assign: (url) => navigations.push(new URL(url)),
+        },
+    };
+    try {
+        const state = studioAutosave(1, { pageId: 12 });
+        state.tab = 'characters';
+        state.flush = async () => false;
+        await state.switchTab('characters');
+        assert.equal(navigations.length, 0);
+        state.flush = async () => true;
+        await state.switchTab('characters');
+        assert.equal(navigations.length, 1);
+        assert.equal(navigations[0].searchParams.get('tab'), 'characters');
+        assert.equal(navigations[0].searchParams.get('page'), '12');
+        assert.equal(navigations[0].searchParams.has('character'), false);
+        assert.equal(navigations[0].searchParams.has('character_set'), false);
+    } finally {
+        globalThis.window = previous;
+    }
 });

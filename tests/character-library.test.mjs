@@ -292,3 +292,50 @@ test('character and set selection survive refresh and preserve other URL paramet
     await chooser.overview();
     assert.equal(new URL(window.location.href).searchParams.has('character'), false);
 });
+
+test('character ratios are per view, adapt to models and keep global quality and resolution', async () => {
+    const state = library();
+    await state.createCharacter();
+    state.model = 'model';
+    state.models = [
+        {
+            id: 'model',
+            imageEndpoints: [
+                {
+                    supported_parameters: {
+                        aspect_ratio: { type: 'enum', values: ['1:1', '2:3', '3:4'] },
+                        quality: { type: 'enum', values: ['high'] },
+                        resolution: { type: 'enum', values: ['2K'] },
+                    },
+                },
+            ],
+        },
+    ];
+    const full = state.currentSet.views[0],
+        expression = state.currentSet.views[7];
+    assert.equal(state.ratioFor(full), '2:3');
+    assert.equal(state.ratioFor(expression), '1:1');
+    assert.equal(state.parameterOptions.aspect_ratio, undefined);
+    assert.deepEqual(state.parameterOptions.resolution, ['2K']);
+    state.setRatio(full, '3:4');
+    assert.equal(state.cleanView(full).aspect_ratio, '3:4');
+    state.draft.id = 'character';
+    state.draft.original = { asset_id: 7 };
+    state.dirty = false;
+    clearTimeout(state.autosaveTimer);
+    state.settings = { quality: 'high', resolution: '2K', aspect_ratio: '1:1' };
+    let payload;
+    state.request = async (path, method, body) => {
+        payload = body;
+        return {};
+    };
+    state.load = async () => {};
+    await state.render(full);
+    assert.deepEqual(payload.settings, { quality: 'high', resolution: '2K', aspect_ratio: '3:4' });
+    state.models[0].imageEndpoints = [{}];
+    assert.deepEqual(state.aspectRatios, []);
+    await state.render(full);
+    assert.equal(payload.settings.aspect_ratio, undefined);
+    state.recordImageRatio(full, { naturalWidth: 512, naturalHeight: 768 });
+    assert.equal(full.display_ratio, '2:3');
+});
