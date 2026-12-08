@@ -181,7 +181,17 @@
                                 :alt="visual.name"
                                 class="block w-full h-auto"
                                 draggable="false"
-                            ><button
+                            >
+                            <template x-for="clip in introVideos.filter(v => visual.background_video_enabled && v.id === visual.background_video_id && v.url)" :key="visual.id + ':' + clip.id">
+                                <video :src="clip.url" playsinline preload="metadata"
+                                    class="pointer-events-none absolute inset-0 h-full w-full object-fill" style="z-index:1"
+                                    x-show="loopPreview" aria-label="Background loop preview"
+                                    x-data="{ cleanup: null, destroy() { this.cleanup?.(); this.$el.pause(); } }"
+                                    @loadedmetadata="cleanup?.();cleanup=setupLoopPreview($el);if(loopPreview)$el.play().catch(()=>{})"
+                                    x-effect="$el.muted=visual.background_video_muted === true; if(loopPreview && !preview) $el.play().catch(()=>{}); else $el.pause()"
+                                ></video>
+                            </template>
+                            <button
                                 type="button"
                                 class="image-zoom-button"
                                 x-show="!drawing && !preview"
@@ -553,33 +563,32 @@
                                 </div>
                                 <div class="scene-settings-cell">
                                     <h4 class="text-sm font-semibold">Scene background video</h4>
-                                    <label class="inline-flex items-center gap-2 text-xs font-normal"><input
-                                            type="checkbox"
+                                    <div class="flex flex-wrap items-center gap-3">
+                                        <label class="inline-flex items-center gap-2 text-xs font-normal"><input type="checkbox"
                                             :checked="visual.background_video_enabled === true"
-                                            @change="visual.background_video_enabled=$event.target.checked;visual.background_video_loops ??= 99;changed()"
-                                        >Enable loop</label>
-                                    <button
-                                        type="button"
-                                        class="btn-secondary"
-                                        @click="openIntroVideoPicker(null,true)"
-                                        :disabled="!visual.background_video_enabled"
-                                        x-text="introVideos.find(v=>v.id===visual.background_video_id)?.name || 'Choose background video'"
-                                    ></button>
-                                    <label class="inline-flex items-center gap-2 text-xs font-normal"><input
-                                            type="checkbox"
+                                            @change="visual.background_video_enabled=$event.target.checked;visual.background_video_loops ??= 99;changed()">Enable loop</label>
+                                        <label class="inline-flex items-center gap-2 text-xs font-normal"><input type="checkbox"
                                             :checked="visual.background_video_muted === true"
                                             @change="visual.background_video_muted=$event.target.checked;changed()"
-                                            :disabled="!visual.background_video_enabled"
-                                        >Mute video audio</label>
-                                    <label class="field scene-inline-field scene-loop-count">Loop count<input
-                                            type="number"
-                                            min="1"
-                                            max="99"
-                                            step="1"
+                                            :disabled="!visual.background_video_enabled">Mute video audio</label>
+                                        <label class="inline-flex items-center gap-2 text-xs font-normal"><input type="checkbox"
+                                            x-model="loopPreview" :disabled="!visual.background_video_enabled || !visual.background_video_id">Preview</label>
+                                    </div>
+                                    <button type="button" class="btn-secondary" @click="openIntroVideoPicker(null,true)"
+                                        :disabled="!visual.background_video_enabled"
+                                        x-text="introVideos.find(v=>v.id===visual.background_video_id)?.name || 'Choose background video'"></button>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <label class="field scene-inline-field">Loop count<input type="number" min="1" max="99" step="1" style="width:4.5rem"
                                             :value="visual.background_video_loops ?? 99"
-                                            @input="visual.background_video_loops=Number($event.target.value);changed()"
-                                            :disabled="!visual.background_video_enabled"
-                                        ></label>
+                                            @input="visual.background_video_loops=Number($event.target.value);changed()" :disabled="!visual.background_video_enabled"></label>
+                                        <label class="field scene-inline-field">Start<input type="text" inputmode="decimal" style="width:6rem"
+                                            title="Seconds:milliseconds" :value="loopTime(visual.background_video_start ?? 0)"
+                                            @input="$el.setCustomValidity('')" @change="setLoopTime('start',$el)" :disabled="!visual.background_video_enabled"></label>
+                                        <label class="field scene-inline-field">End<input type="text" inputmode="decimal" style="width:6rem"
+                                            title="Seconds:milliseconds; clear to use the full video length"
+                                            :value="loopTime(visual.background_video_end ?? loopDurations[visual.background_video_id])" placeholder="End"
+                                            @input="$el.setCustomValidity('')" @change="setLoopTime('end',$el)" :disabled="!visual.background_video_enabled"></label>
+                                    </div>
 
                                 </div>
                                 <div class="scene-settings-cell space-y-2"><label
@@ -689,7 +698,12 @@
                                 class="space-y-3 rounded-lg border p-3"
                             >
                                 <div class="flex items-center justify-between gap-2">
-                                    <h3 class="font-semibold">Dialog frames</h3><button
+                                    <h3 class="font-semibold mr-auto">Dialog frames</h3>
+                                    <label class="field scene-inline-field">Time between dialogs (ms)<input
+                                        type="number" min="0" max="60000" step="1" style="width:6rem;flex:none"
+                                        :value="visual.dialog_delay_ms ?? 750"
+                                        @change="if($el.checkValidity()){visual.dialog_delay_ms=Number($el.value);changed()}"></label>
+                                    <button
                                         type="button"
                                         class="btn-secondary"
                                         @click="addDialogFrame()"

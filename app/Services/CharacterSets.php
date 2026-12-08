@@ -79,7 +79,7 @@ class CharacterSets
         $data=validator($input,$rules)->validate();
         foreach($data['sets'] as $set) abort_unless(count(array_unique(array_column($set['views'],'key')))===count($set['views']),422,'View keys must be unique within a set.');
         return DB::transaction(function()use($story,$character,$data){
-            $record=$character?StoryCharacter::whereKey($character->id)->where('story_id',$story->id)->lockForUpdate()->firstOrFail():new StoryCharacter(['id'=>(string)Str::uuid(),'story_id'=>$story->id,'views'=>[]]);
+            $record=$character?StoryCharacter::whereKey($character->id)->where('story_id',$story->id)->lockForUpdate()->firstOrFail():new StoryCharacter(['id'=>\App\Services\NamedIds::next($data['name'],$story),'story_id'=>$story->id,'views'=>[]]);
             abort_if($character && $record->revision!==$data['revision'],409,'This character changed elsewhere. Reload before saving.');
             $record->fill($data);$record->revision=($record->revision??0)+1;$record->save();
             return $record;

@@ -21,7 +21,7 @@ class CharacterProfiles {
         abort_unless(!$character || $character->story_id === $story->id, 404);
         $data = $this->validate($story, $input);
         return DB::transaction(function () use ($story, $character, $data) {
-            $record = $character ? StoryCharacter::whereKey($character->id)->lockForUpdate()->firstOrFail() : new StoryCharacter(['id' => (string) Str::uuid(), 'story_id' => $story->id]);
+            $record = $character ? StoryCharacter::whereKey($character->id)->lockForUpdate()->firstOrFail() : new StoryCharacter(['id' => \App\Services\NamedIds::next($data['name'],$story), 'story_id' => $story->id]);
             abort_if($character && $record->revision !== $data['revision'], 409, 'This character changed elsewhere. Close and reopen it before editing.');
             $record->fill($data); $record->revision = ($record->revision ?? 0) + 1; $record->save();
             foreach ($data['views'] as $view) {

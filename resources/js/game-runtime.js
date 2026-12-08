@@ -1,3 +1,4 @@
+import { loopRange, watchLoop } from './video-loop.js';
 import { dialogScenes } from './dialog-scenes.js';
 import { guiThemeStyle } from './gui-theme.js';
 import { SceneMediaCache, startupScenes, startupMedia } from './scene-media-cache.js';
@@ -343,6 +344,8 @@ export function gameRuntime() {
             if (video)
                 this.backgroundVideo = {
                     ...video,
+                    background_video_start: scene.background_video_start ?? 0,
+                    background_video_end: scene.background_video_end ?? null,
                     url: mediaCache.url(video.url),
                     key: this.previewPageId + ':' + scene.id,
                     muted: scene.background_video_muted === true,
@@ -350,10 +353,18 @@ export function gameRuntime() {
                 };
         },
         stopBackgroundVideo() {
+            this.backgroundLoopCleanup?.();
+            this.backgroundLoopCleanup = null;
             this.$refs?.backgroundVideoPlayer?.pause();
             this.backgroundVideo = null;
             this.backgroundVideoLoops = 0;
             this.backgroundVideoBlocked = false;
+        },
+        initializeBackgroundLoop(element) {
+            this.backgroundLoopCleanup?.();
+            element.currentTime = loopRange(this.backgroundVideo || {}, element.duration).start;
+            this.backgroundLoopCleanup = watchLoop(element, () => this.backgroundVideo || {}, () => this.backgroundVideoEnded(element));
+            this.playBackgroundVideo(element);
         },
         async playBackgroundVideo(element) {
             const video = this.backgroundVideo;
@@ -375,7 +386,7 @@ export function gameRuntime() {
             this.backgroundVideoLoops++;
             if (this.backgroundVideoLoops >= this.backgroundVideo.count) this.stopBackgroundVideo();
             else {
-                element.currentTime = 0;
+                element.currentTime = loopRange(this.backgroundVideo, element.duration).start;
                 this.playBackgroundVideo(element);
             }
         },

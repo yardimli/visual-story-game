@@ -6,7 +6,7 @@ class StoryStateController extends Controller {
  public function update(Request $r,Story $story,StoryFlags $flags){abort_unless($story->user_id===$r->user()->id,404);$d=$r->validate(['revision'=>'required|integer','flags'=>'present|array']);$values=$flags->validate($d['flags']);
  $revision=DB::transaction(function()use($story,$d,$values,$flags){$s=Story::whereKey($story->id)->lockForUpdate()->firstOrFail();if($s->flags_revision!==$d['revision'])throw ValidationException::withMessages(['revision'=>'Story flags changed. Reload before editing.']);$flags->assertReferences($s,$values);$s->update(['game_flags'=>$values,'flags_revision'=>$s->flags_revision+1]);return $s->flags_revision;});return response()->json(['revision'=>$revision]);}
  public function rename(Request $r,Story $story,string $flag,StoryFlags $flags){
-  abort_unless($story->user_id===$r->user()->id,404);$d=$r->validate(['revision'=>'required|integer','key'=>['required','string','max:64','regex:/^[a-z][a-z0-9_]*$/'],'label'=>'required|string|max:160']);
+  abort_unless($story->user_id===$r->user()->id,404);$d=$r->validate(['revision'=>'required|integer','key'=>['required','string','max:64','regex:/^[a-z0-9][a-z0-9_-]*$/'],'label'=>'required|string|max:160']);
   return DB::transaction(function()use($story,$flag,$flags,$d){
    $s=Story::whereKey($story->id)->lockForUpdate()->firstOrFail();if($s->flags_revision!==$d['revision'])throw ValidationException::withMessages(['revision'=>'Story flags changed. Try saving the rename again.']);
    $definitions=$s->game_flags??[];$index=array_search($flag,array_column($definitions,'key'),true);abort_if($index===false,404);

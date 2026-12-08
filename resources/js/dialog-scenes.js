@@ -92,19 +92,17 @@ export function dialogScenes() {
         dialogFrameCompleted(key) {
             if (key !== this.dialogKey() || this.dialogHeld || !this.dialogFrame()) return;
             clearTimeout(this.dialogTimer);
-            const advance = () => {
-                if (
-                    key !== this.dialogKey() ||
-                    this.dialogHeld ||
-                    !this.preview ||
-                    this.sceneTransition ||
-                    this.introVideo
-                )
-                    return;
-                if (this.narrationSpeaking) this.dialogTimer = setTimeout(advance, 50);
-                else this.nextDialogFrame();
+            const current = () => key === this.dialogKey() && !this.dialogHeld && this.preview &&
+                !this.sceneTransition && !this.introVideo;
+            const delay = Math.max(0, Math.min(60000, Number(this.displayed.dialog_delay_ms ?? 750)));
+            const waitForAudio = () => {
+                if (!current()) return;
+                if (this.narrationSpeaking) this.dialogTimer = setTimeout(waitForAudio, 50);
+                else this.dialogTimer = setTimeout(() => {
+                    if (current()) this.nextDialogFrame();
+                }, delay);
             };
-            this.dialogTimer = setTimeout(advance, 350);
+            waitForAudio();
         },
     };
 }

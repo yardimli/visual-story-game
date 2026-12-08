@@ -108,7 +108,7 @@ class SceneController extends Controller {
  }
  public function moveImage(Request $r,Story $story,StoryPage $page,ImageGeneration $image) {
   $this->owner($r,$story,$page);abort_unless($image->story_page_id===$page->id && $image->user_id===$r->user()->id,404);
-  $data=$r->validate(['visual_id'=>'required|uuid','revision'=>'required|integer']);
+  $data=$r->validate(['visual_id'=>'required|game_id','revision'=>'required|integer']);
   DB::transaction(function()use($page,$image,$data){
    $p=StoryPage::whereKey($page->id)->lockForUpdate()->firstOrFail();
    if($p->visual_revision!==(int)$data['revision'])throw ValidationException::withMessages(['revision'=>'Scene artwork changed. Reload before moving the image.']);
@@ -126,7 +126,7 @@ class SceneController extends Controller {
  public function retry(Request $r,Story $story,StoryPage $page,ImageGeneration $image,OpenRouter $router) {
   $this->owner($r,$story,$page);abort_unless($image->story_id===$story->id && $image->user_id===$r->user()->id,404);
   if($image->status!=='failed')throw ValidationException::withMessages(['image'=>'Only failed image requests can be retried.']);
-  $data=$r->validate(['request_key'=>'required|uuid']);
+  $data=$r->validate(['request_key'=>'required|game_id']);
   $r->merge(['request_key'=>$data['request_key'],'name'=>$image->payload['_asset_name']??$image->name,'revision'=>$page->visual_revision,'visual_id'=>$image->visual_id,'model'=>$image->payload['model']??'',
    'references'=>array_column($image->references??[],'id'),'settings'=>array_intersect_key($image->payload,array_flip(['quality','resolution','aspect_ratio','background']))]);
   return $this->submit($r,$story,$page,$router,$image);
@@ -136,7 +136,7 @@ class SceneController extends Controller {
  }
  private function submit(Request $r,Story $story,StoryPage $page,OpenRouter $router,?ImageGeneration $retry=null) {
   $this->owner($r,$story,$page);
-  $d=$r->validate(['name'=>'nullable|string|max:160','revision'=>'required|integer','visual_id'=>'nullable|uuid','draft_id'=>'nullable|integer','request_key'=>'required|uuid','model'=>'required|string|max:200','references'=>'present|array|max:16','references.*'=>'integer|distinct','settings'=>'present|array:quality,resolution,aspect_ratio,background','settings.*'=>'string|max:50']);
+  $d=$r->validate(['name'=>'nullable|string|max:160','revision'=>'required|integer','visual_id'=>'nullable|game_id','draft_id'=>'nullable|integer','request_key'=>'required|game_id','model'=>'required|string|max:200','references'=>'present|array|max:16','references.*'=>'integer|distinct','settings'=>'present|array:quality,resolution,aspect_ratio,background','settings.*'=>'string|max:50']);
   if(!$r->user()->openrouter_key && !config('story.openrouter_key')) throw ValidationException::withMessages(['key'=>'Image generation is not configured. Add a personal OpenRouter key in AI settings.']);
   if(!$r->user()->openrouter_key && $r->user()->llm_spent>=$r->user()->creditTotal()) throw ValidationException::withMessages(['key'=>'Your AI credits have been used. Add your own OpenRouter key in AI settings to continue.']);
   $endpoints=$router->imageEndpoints($d['model']);

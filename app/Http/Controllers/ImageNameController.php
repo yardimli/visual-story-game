@@ -7,7 +7,7 @@ use Illuminate\Validation\ValidationException;
 class ImageNameController extends Controller {
  public function store(Request $request,Story $story,OpenRouter $router,LlmBudget $budget) {
   abort_unless($story->user_id===$request->user()->id,404);
-  $data=$request->validate(['prompt'=>'required|string|max:10000','model'=>'required|string|max:200','request_key'=>'required|uuid']);
+  $data=$request->validate(['prompt'=>'required|string|max:10000','model'=>'required|string|max:200','request_key'=>'required|game_id']);
   $user=$request->user();$key=$user->openrouter_key?:config('story.openrouter_key');
   if(!$key)throw ValidationException::withMessages(['name'=>'Configure an OpenRouter key or enter an image name yourself.']);
   $model=$router->model($data['model']);

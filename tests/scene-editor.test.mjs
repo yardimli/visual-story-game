@@ -1,3 +1,4 @@
+let idSequence = 0;
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sceneEditor } from '../resources/js/scene-editor.js';
@@ -9,7 +10,7 @@ const finishFade = (t) => {
 
 test('note inspection, stone transition and key pickup preview leave authored scene unchanged', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.document = {
         visuals: [
             { id: 'porch', kind: 'scene', hotspots: [] },
@@ -50,7 +51,7 @@ test('note inspection, stone transition and key pickup preview leave authored sc
 });
 
 test('rectangle coordinates stay in image bounds and edits during save are serialized', async () => {
-    const editor = sceneEditor({ url: '/visuals' });
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`, url: '/visuals' });
     editor.loading = false;
     editor.changed = () => {
         editor.dirty = true;
@@ -77,7 +78,7 @@ test('rectangle coordinates stay in image bounds and edits during save are seria
 });
 
 test('copying a generated prompt does not change the draft or selected references', async () => {
-    const editor = sceneEditor({ generationMode: true });
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`, generationMode: true });
     editor.document = { visuals: [{ id: 'porch', kind: 'scene', prompt: 'Current draft', hotspots: [] }] };
     editor.selected = 'porch';
     editor.generationInput.prompt = 'Current draft';
@@ -110,7 +111,7 @@ test('generation immediately prepends a placeholder and retains accepted job if 
     const originalWindow = globalThis.window;
     globalThis.window = {};
     try {
-        const editor = sceneEditor({ generate: '/generate', url: '/visuals' });
+        const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`, generate: '/generate', url: '/visuals' });
         editor.document = { visuals: [{ id: 'scene', name: 'Porch', prompt: 'A porch' }] };
         editor.selected = 'scene';
         editor.jobs = [{ id: 1, status: 'completed' }];
@@ -161,7 +162,7 @@ test('image submission failure restores the form for an explicit retry with the 
     const oldWindow=globalThis.window;
     globalThis.window={};
     try {
-        const editor=sceneEditor({generate:'/generate',url:'/visuals'});
+        const editor=sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,generate:'/generate',url:'/visuals'});
         editor.document={visuals:[{id:'scene',name:'Room',prompt:'A room'}]};
         editor.selected='scene';
         editor.flush=async()=>true;
@@ -180,7 +181,7 @@ test('image submission failure restores the form for an explicit retry with the 
 });
 
 test('area movement and resizing stay within bounds, cancel restores, and deletion requires confirmation', () => {
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     let saves = 0,
         opened = 0;
     const h = { id: 'area', label: 'Note', x: 0.2, y: 0.3, width: 0.2, height: 0.2 };
@@ -222,7 +223,7 @@ test('area movement and resizing stay within bounds, cancel restores, and deleti
     assert.equal(saves, 2);
 });
 test('item selection reuses a shared object without creating page visuals', () => {
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.changed = () => {};
     editor.$refs = { interactionImagePicker: { close: () => {} } };
     editor.document = {
@@ -248,8 +249,8 @@ test('item selection reuses a shared object without creating page visuals', () =
     assert.equal(editor.hotspot.label, 'New label');
 });
 
-test('named visual creation waits for submission and duplication preserves independent areas', () => {
-    const editor = sceneEditor({});
+test('named visual creation waits for submission and duplication preserves independent areas', async () => {
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     let saves = 0;
     editor.changed = () => saves++;
     editor.$nextTick = (fn) => fn();
@@ -258,14 +259,14 @@ test('named visual creation waits for submission and duplication preserves indep
     assert.equal(editor.document.visuals.length, 0);
     assert.equal(saves, 0);
     editor.visualName = '  Garden  ';
-    editor.createNamedVisual();
+    await editor.createNamedVisual();
     assert.equal(editor.visual.name, 'Garden');
     editor.visual.hotspots = [{ id: 'area', label: 'Rose' }];
     const original = editor.visual;
     editor.requestVisualName('duplicate');
     assert.equal(editor.document.visuals.length, 1);
     editor.visualName = 'Garden at night';
-    editor.createNamedVisual();
+    await editor.createNamedVisual();
     assert.equal(editor.visual.name, 'Garden at night');
     assert.notEqual(editor.visual.id, original.id);
     assert.notEqual(editor.visual.hotspots[0].id, original.hotspots[0].id);
@@ -273,7 +274,7 @@ test('named visual creation waits for submission and duplication preserves indep
     assert.equal(original.hotspots[0].label, 'Rose');
 });
 test('visual deletion requires confirmation and clears dependent links without deleting assets', () => {
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     let saves = 0;
     editor.changed = () => saves++;
     editor.$refs = { deleteVisualDialog: { showModal() {}, close() {} } };
@@ -306,8 +307,8 @@ test('visual deletion requires confirmation and clears dependent links without d
     assert.equal(editor.document.visuals.length, 0);
 });
 
-test('interaction proposal updates selected description and prepares linked object, rejecting stale changes', () => {
-    const editor = sceneEditor({});
+test('interaction proposal updates selected description and prepares linked object, rejecting stale changes', async () => {
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.changed = () => {};
     editor.document = {
         visuals: [
@@ -328,24 +329,24 @@ test('interaction proposal updates selected description and prepares linked obje
             action: 'inspect',
         },
     };
-    const id = editor.applyInteractionProposal(proposal, 4);
+    const id = await editor.applyInteractionProposal(proposal, 4);
     assert.equal(editor.hotspot.description, 'A sealed envelope.');
     assert.equal(editor.hotspot.object_id, id);
     assert.equal(editor.objects[0].prompt, 'Readable letter with clue.');
     assert.equal(editor.objects[0].asset_id, null);
     assert.equal(editor.selected, 'scene');
     assert.equal(editor.objects.length, 1);
-    editor.applyInteractionProposal(proposal, 4);
+    await editor.applyInteractionProposal(proposal, 4);
     assert.equal(editor.objects.length, 1);
     editor.revision = 2;
-    assert.throws(() => editor.applyInteractionProposal(proposal, 4), /fresh suggestion/);
+    await assert.rejects(() => editor.applyInteractionProposal(proposal, 4), /fresh suggestion/);
     editor.revision = 1;
     editor.hotspotId = 'other';
-    assert.throws(() => editor.applyInteractionProposal(proposal, 4), /fresh suggestion/);
+    await assert.rejects(() => editor.applyInteractionProposal(proposal, 4), /fresh suggestion/);
 });
 
 test('using another visual generation preserves the fixed generation workspace selection', () => {
-    const editor = sceneEditor({ generationMode: true });
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`, generationMode: true });
     editor.changed = () => {};
     editor.document = {
         visuals: [
@@ -360,12 +361,12 @@ test('using another visual generation preserves the fixed generation workspace s
     assert.equal(editor.document.visuals[1].asset_id, 12);
 });
 
-test('drawing and renaming areas leave visuals independent until explicitly selecting an object image', () => {
-    const editor = sceneEditor({});
+test('drawing and renaming areas leave visuals independent until explicitly selecting an object image', async () => {
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.changed = () => {};
     editor.document = { visuals: [{ id: 'scene', kind: 'scene', hotspots: [] }] };
     editor.selected = 'scene';
-    editor.newHotspot();
+    await editor.newHotspot();
     const h = editor.hotspot;
     editor.labelDraft = 'Envelope';
     editor.finishRename(h);
@@ -390,12 +391,12 @@ test('drawing and renaming areas leave visuals independent until explicitly sele
     assert.equal(editor.selected, 'scene');
 });
 
-test('cancelled names and visual limits do not create stray objects', () => {
-    const editor = sceneEditor({});
+test('cancelled names and visual limits do not create stray objects', async () => {
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.changed = () => {};
     editor.document = { visuals: [{ id: 'scene', kind: 'scene', hotspots: [] }] };
     editor.selected = 'scene';
-    editor.newHotspot();
+    await editor.newHotspot();
     editor.labelDraft = '';
     editor.finishRename(editor.hotspot);
     assert.equal(editor.objects.length, 0);
@@ -411,8 +412,8 @@ test('cancelled names and visual limits do not create stray objects', () => {
     assert.equal(editor.error, '');
 });
 
-test('drawing previews a bounded rectangle before release without zooming or saving', () => {
-    const editor = sceneEditor({});
+test('drawing previews a bounded rectangle before release without zooming or saving', async () => {
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     let saves = 0,
         zooms = 0;
     editor.changed = () => saves++;
@@ -452,7 +453,7 @@ test('drawing previews a bounded rectangle before release without zooming or sav
         editor.moveDraw(event(-10, 150));
         assert.equal(editor.drawRect.x, 0);
         assert.equal(editor.drawRect.height, 0.30000000000000004);
-        editor.endDraw(event(20, 10));
+        await editor.endDraw(event(20, 10));
         assert.equal(editor.drawRect, null);
         assert.equal(saves, 1);
         assert.equal(editor.visual.hotspots.length, 1);
@@ -461,7 +462,7 @@ test('drawing previews a bounded rectangle before release without zooming or sav
         editor.toggleDrawing();
         editor.startDraw(event(20, 20));
         editor.cancelDraw();
-        editor.endDraw(event(70, 70));
+        await editor.endDraw(event(70, 70));
         assert.equal(editor.drawRect, null);
         assert.equal(editor.visual.hotspots.length, 1);
     } finally {
@@ -471,7 +472,7 @@ test('drawing previews a bounded rectangle before release without zooming or sav
 });
 
 test('object interaction generation saves before navigating and keeps scene image intact', async () => {
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     const events = [];
     editor.changed = () => {};
     editor.document = {
@@ -545,7 +546,7 @@ test('visual selection persists in the URL and restores without losing page or t
         },
     };
     try {
-        const editor = sceneEditor({});
+        const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
         editor.document = {
             visuals: [
                 { id: 'scene', kind: 'scene' },
@@ -557,7 +558,7 @@ test('visual selection persists in the URL and restores without losing page or t
         assert.equal(url.searchParams.get('visual'), 'object');
         assert.equal(url.searchParams.get('page'), '4');
         assert.equal(url.searchParams.get('tab'), 'visuals');
-        const restored = sceneEditor({});
+        const restored = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
         restored.document = editor.document;
         restored.restoreVisual();
         assert.equal(restored.selected, 'object');
@@ -574,7 +575,7 @@ test('visual selection persists in the URL and restores without losing page or t
 });
 
 test('visual type conversion preserves artwork and confirms removal of incompatible areas and links', () => {
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     let saved = 0,
         opened = 0;
     editor.changed = () => saved++;
@@ -626,7 +627,7 @@ test('visual type conversion preserves artwork and confirms removal of incompati
 });
 
 test('area deletion preserves independently authored objects and image assets', () => {
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     let saves = 0;
     editor.changed = () => saves++;
     editor.$refs = { deleteAreaDialog: { showModal() {}, close() {} } };
@@ -663,7 +664,7 @@ test('rejected image submission stays visible with its reason through status ref
     const previous = globalThis.window;
     globalThis.window = {};
     try {
-        const editor = sceneEditor({ generate: '/generate', url: '/visuals' });
+        const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`, generate: '/generate', url: '/visuals' });
         editor.document = { visuals: [{ id: 'object', name: 'Envelope', prompt: 'Inventory envelope' }] };
         editor.selected = 'object';
         editor.flush = async () => true;
@@ -689,7 +690,7 @@ test('rejected image submission stays visible with its reason through status ref
 });
 
 test('inventory actions replace the same item repeatedly without changing authored objects', () => {
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.changed = () => {};
     const closed = {
         id: 'closed',
@@ -749,7 +750,7 @@ test('inventory actions replace the same item repeatedly without changing author
 });
 
 test('linked object actions preserve area objects and clear targets when visuals are removed', () => {
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.changed = () => {};
     editor.$refs = {
         deleteVisualDialog: { showModal() {}, close() {} },
@@ -779,7 +780,7 @@ test('linked object actions preserve area objects and clear targets when visuals
 });
 
 test('inspection and inventory use visual descriptions while examine uses only area text', () => {
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.document = {
         visuals: [
             { id: 'scene', kind: 'scene', hotspots: [], description: 'A quiet room.' },
@@ -821,7 +822,7 @@ test('inspection and inventory use visual descriptions while examine uses only a
 
 test('scene crossfade waits another 250ms before inspection and closing cancels it', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.document = {
         visuals: [
             { id: 'before', kind: 'scene' },
@@ -855,7 +856,7 @@ test('scene crossfade waits another 250ms before inspection and closing cancels 
 });
 
 test('archive and restore update live cards even when polling replaces the asset during save', async () => {
-    const editor = sceneEditor({assetBase:'/assets'});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,assetBase:'/assets'});
     editor.assets = [{id:1,name:'Room',archived:false,url:'/assets/1'}];
     editor.jobs = [{id:10,status:'completed',asset_ids:[1]}];
     let finish;
@@ -878,7 +879,7 @@ test('archive and restore update live cards even when polling replaces the asset
 });
 
 test('image sidebar filters archived assets without losing assignments', () => {
-    const editor = sceneEditor({ url: '/story/page/visuals' });
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`, url: '/story/page/visuals' });
     editor.assets = [
         { id: 1, name: 'Envelope', archived: true },
         { id: 2, name: 'Porch', archived: false },
@@ -904,7 +905,7 @@ test('image sidebar filters archived assets without losing assignments', () => {
 
 test('inventory areas match carried object states, show fallback, consume keys and transition without editing story', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     const lock = {
         id: 'lock',
         label: 'Door lock',
@@ -963,7 +964,7 @@ test('inventory areas match carried object states, show fallback, consume keys a
 
 test('named area choices transition only after choosing, and dependencies are cleared on visual removal', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.changed = () => {};
     editor.$refs = { deleteVisualDialog: { showModal() {}, close() {} } };
     const door = {
@@ -1008,7 +1009,7 @@ test('generation names blank images with the writing model and skips naming for 
     const before = globalThis.window;
     globalThis.window = {};
     try {
-        const editor = sceneEditor({
+        const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,
             generate: '/generate',
             url: '/visuals',
             nameUrl: '/name',
@@ -1064,7 +1065,7 @@ test('loading visuals is read-only and does not announce a save', async () => {
         history: { replaceState() {} },
     };
     globalThis.fetch = async () => ({ ok: true, json: async () => ({ models: [], endpoints: {} }) });
-    const editor = sceneEditor({ url: '/visuals' });
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`, url: '/visuals' });
     const requests = [];
     editor.$watch = (field, callback) => {
         let value = editor[field];
@@ -1096,7 +1097,7 @@ test('loading visuals is read-only and does not announce a save', async () => {
 });
 
 test('manual retry creates a new history entry without changing the current image form', async () => {
-    const editor = sceneEditor({ url: '/visuals' });
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`, url: '/visuals' });
     const failed = {
         id: 3,
         status: 'failed',
@@ -1130,7 +1131,7 @@ test('manual retry creates a new history entry without changing the current imag
 
 test('next page preserves inventory and editor document, then completes on last page', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     const transition = e.transitionScene.bind(e);
     e.transitionScene = (...args) => {
         const result = transition(...args);
@@ -1167,7 +1168,7 @@ test('next page preserves inventory and editor document, then completes on last 
 });
 
 test('next page with no scene does not skip ahead', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.editorPageId = 1;
     e.document = { visuals: [{ id: 'outside', kind: 'scene', hotspots: [] }] };
     e.selected = 'outside';
@@ -1183,7 +1184,7 @@ test('next page with no scene does not skip ahead', () => {
 });
 
 test('image library and pickers include all pages but exclude archived images', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.jobs = [
         { id: 1, status: 'completed', asset_ids: [1] },
         { id: 2, status: 'completed', asset_ids: [2] },
@@ -1208,7 +1209,7 @@ test('image library and pickers include all pages but exclude archived images', 
 });
 
 test('test setup lists objects with descriptions and source pages and seeds only selected inventory', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.editorPageId = 2;
     e.document = {
         visuals: [
@@ -1264,7 +1265,7 @@ test('test setup lists objects with descriptions and source pages and seeds only
 });
 
 test('visual menu reorder preserves selection and links and only saves changed order', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     let saves = 0;
     e.changed = () => saves++;
     e.document = {
@@ -1310,7 +1311,7 @@ test('image cards load full independent form details, save new drafts without ov
         dispatchEvent() {},
     };
     try {
-        const editor = sceneEditor({ generationMode: true, draftUrl: '/drafts' });
+        const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`, generationMode: true, draftUrl: '/drafts' });
         editor.loading = false;
         editor.$nextTick = (fn) => fn();
         editor.document = { visuals: [{ id: 'scene', prompt: 'Scene prompt', asset_id: 7 }] };
@@ -1364,7 +1365,7 @@ test('image cards load full independent form details, save new drafts without ov
 });
 
 test('explicit page links select the named destination and return to live editor scenes with inventory intact', () => {
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.preview = true;
     editor.editorPageId = 1;
     editor.previewPageId = 1;
@@ -1398,7 +1399,7 @@ test('explicit page links select the named destination and return to live editor
 });
 
 test('page destination picker includes every scene and preview opens the selected one', () => {
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.changed = () => {};
     editor.editorPageId = 1;
     editor.selected = 'first';
@@ -1442,7 +1443,7 @@ test('page destination picker includes every scene and preview opens the selecte
 });
 
 test('scene skip rules require every selected item, support cross-page jumps, and cap cycles at three', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.editorPageId = 1;
     const rule = (target_page_id, target_scene_id, object_ids = ['key']) => ({
         object_ids,
@@ -1471,7 +1472,7 @@ test('scene skip rules require every selected item, support cross-page jumps, an
 });
 test('seeded preview applies scene rules and pickup evaluates destination after inventory changes', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     const transition = e.transitionScene.bind(e);
     e.transitionScene = (...args) => {
         const result = transition(...args);
@@ -1500,7 +1501,7 @@ test('seeded preview applies scene rules and pickup evaluates destination after 
 });
 
 test('area image is independent of objects, keeps alignment and supports removing selection', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.document = {
         visuals: [
             {
@@ -1528,7 +1529,7 @@ test('area image is independent of objects, keeps alignment and supports removin
 });
 
 test('test starts at first scene of edited page unless another page and scene is chosen', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.editorPageId = 2;
     e.selected = 'last';
     e.document = {
@@ -1551,7 +1552,7 @@ test('test starts at first scene of edited page unless another page and scene is
 });
 
 test('area descriptions never inherit inventory text, including legacy opt-in', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.document = { visuals: [{ id: 'item', kind: 'object', description: 'Item text' }] };
     const h = { object_id: 'item', description: '' };
     assert.equal(e.hoverDetails(h).description, '');
@@ -1575,7 +1576,7 @@ test('interaction page navigation saves and chooses first scene rather than firs
         },
     };
     try {
-        const e = sceneEditor({});
+        const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
         e.editorPageId = 4;
         e.previewPages = [
             {
@@ -1612,7 +1613,7 @@ test('interaction page navigation saves and chooses first scene rather than firs
 });
 
 test('hover text defaults on and can be disabled without changing area description or action', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     const h = { description: 'Look here', action: 'examine', use_item_description: false };
     assert.equal(e.hoverDetails(h).description, 'Look here');
     h.show_hover_text = false;
@@ -1624,7 +1625,7 @@ test('hover text defaults on and can be disabled without changing area descripti
 });
 
 test('examine clicks carry animation and rectangle placement settings into narration', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.preview = true;
     e.document = { visuals: [] };
     const h = {
@@ -1649,7 +1650,7 @@ test('examine clicks carry animation and rectangle placement settings into narra
 });
 
 test('image selection dialogs exclude archived assets for all pages and uploads', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.assets = [
         { id: 1, page_ids: [4] },
         { id: 2, page_ids: [4], archived: true },
@@ -1675,7 +1676,7 @@ test('image selection dialogs exclude archived assets for all pages and uploads'
 });
 
 test('inventory rules can add and use an object from an earlier page', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.editorPageId = 2;
     e.previewPageId = 2;
     e.selected = 'door';
@@ -1702,7 +1703,7 @@ test('inventory rules can add and use an object from an earlier page', () => {
 });
 
 test('pickup with hover disabled describes on first click and collects on second', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.editorPageId = 1;
     e.document = {
         visuals: [
@@ -1736,7 +1737,7 @@ test('pickup with hover disabled describes on first click and collects on second
 });
 
 test('pickup and inspection resolve the existing key from an earlier page', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.editorPageId = 2;
     e.selected = 'porch';
     e.document = { visuals: [{ id: 'porch', kind: 'scene', hotspots: [] }] };
@@ -1760,7 +1761,7 @@ test('pickup and inspection resolve the existing key from an earlier page', () =
 });
 
 test('overlapping area layers persist as scene order and preview uses the same stacking', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     let saves = 0;
     e.changed = () => saves++;
     const door = { id: 'door', x: 0, y: 0, width: 1, height: 1 },
@@ -1792,7 +1793,7 @@ test('overlapping area layers persist as scene order and preview uses the same s
 });
 
 test('examine ignores stale pickup objects and hidden scene transitions', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.document = {
         visuals: [
             { id: 'door', kind: 'scene', hotspots: [] },
@@ -1818,7 +1819,7 @@ test('examine ignores stale pickup objects and hidden scene transitions', () => 
 
 test('world flags survive page revisits and consumption, route open/closed states, and reset for new play', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     const transition = e.transitionScene.bind(e);
     e.transitionScene = (...args) => {
         const result = transition(...args);
@@ -1917,7 +1918,7 @@ test('world flags survive page revisits and consumption, route open/closed state
     e.closePreview();
 });
 test('flag-only skips cap loops while action conditions leave descriptions accessible', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.editorPageId = 1;
     e.previewPageId = 1;
     e.flags = { open: true };
@@ -1960,7 +1961,7 @@ test('flag-only skips cap loops while action conditions leave descriptions acces
     assert.equal(e.skipJumpCount, 3);
 });
 test('image ordering persists through the server and does not change scenes', async () => {
-    const e = sceneEditor({ orderUrl: '/order' });
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`, orderUrl: '/order' });
     e.jobs = [
         { id: 3, status: 'completed' },
         { id: 2, status: 'completed', sourcePage: 'Page 2' },
@@ -1988,7 +1989,7 @@ test('image ordering persists through the server and does not change scenes', as
 });
 
 test('availability is opt-in, preserves legacy conditions and can be disabled without deleting them', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.flags = { opened: false };
     e.inventory = [];
     assert.equal(e.availabilityEnabled({}), false);
@@ -2007,7 +2008,7 @@ test('availability is opt-in, preserves legacy conditions and can be disabled wi
 
 test('pickup opens tray and flies to the new item slot, then reveals the item', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.preview = true;
     e.assets = [{ id: 1, url: '/key.png' }];
     const img = { getBoundingClientRect: () => ({ left: 200, top: 400, width: 64, height: 56 }) };
@@ -2033,7 +2034,7 @@ test('pickup opens tray and flies to the new item slot, then reveals the item', 
     assert.equal(e.pickupFlight, null);
 });
 test('inventory clicks still inspect while drops use the area with standard narration', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     const area = {
         id: 'lock',
         action: 'inventory',
@@ -2068,7 +2069,7 @@ test('inventory clicks still inspect while drops use the area with standard narr
 });
 
 test('repeated examine clicks replay the same message and a different area replaces it', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.preview = true;
     e.previewId = 'scene';
     e.previewPageId = 1;
@@ -2096,7 +2097,7 @@ test('first pickup waits for the closed inventory tray to become measurable', (t
         frame = fn;
     };
     try {
-        const e = sceneEditor({});
+        const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
         e.preview = true;
         e.assets = [{ id: 1, url: '/envelope.png' }];
         const slot = {
@@ -2130,7 +2131,7 @@ test('first pickup waits for the closed inventory tray to become measurable', (t
 });
 
 test('pointer drag threshold preserves clicks and drop targets follow area layering', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.animatePickup = () => {};
     e.preview = true;
     e.previewId = 'scene';
@@ -2156,7 +2157,7 @@ test('pointer drag threshold preserves clicks and drop targets follow area layer
     e.cancelInventoryUse();
 });
 test('area cursors use validated overrides and useful automatic defaults', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     assert.equal(e.areaCursor({ action: 'inventory' }), 'alias');
     assert.equal(e.areaCursor({ action: 'pickup' }), 'grab');
     assert.equal(e.areaCursor({ action: 'examine', cursor: 'help' }), 'help');
@@ -2165,7 +2166,7 @@ test('area cursors use validated overrides and useful automatic defaults', () =>
 
 test('closing preview cancels pending inventory effects and transition', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.preview = true;
     e.previewId = 'a';
     e.previewPageId = 1;
@@ -2185,7 +2186,7 @@ test('closing preview cancels pending inventory effects and transition', (t) => 
 });
 
 test('extracted layers stay hidden after inventory consumption and can return through flags', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     const h = {
         id: 'area',
         action: 'pickup',
@@ -2220,7 +2221,7 @@ test('extracted layers stay hidden after inventory consumption and can return th
 });
 
 test('local switches toggle patches and v2 pickups never transition the full scene', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.preview = true;
     e.previewId = 'room';
     e.editorPageId = 1;
@@ -2258,7 +2259,7 @@ test('local switches toggle patches and v2 pickups never transition the full sce
 });
 
 test('switch changed description appears on activation and closing is immediate and silent', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.preview = true;
     e.previewId = 'room';
     e.previewPageId = 1;
@@ -2299,7 +2300,7 @@ test('switch changed description appears on activation and closing is immediate 
 });
 
 test('empty collectible slots accept returns, reject wrong items and remain available after pickup', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.preview = true;
     e.previewId = 'box';
     e.previewPageId = 1;
@@ -2371,7 +2372,7 @@ test('empty collectible slots accept returns, reject wrong items and remain avai
 });
 
 test('deleting a scene clears page-scene destinations before autosave', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.document = {
         visuals: [
             { id: 'gone', kind: 'scene', hotspots: [] },
@@ -2397,7 +2398,7 @@ test('deleting a scene clears page-scene destinations before autosave', () => {
 });
 
 test('unused image flags inspect every scene and persist while assets are archived', async () => {
-    const e = sceneEditor({ url: '/visuals' });
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`, url: '/visuals' });
     e.request = async () => ({
         preview_pages: [
             {
@@ -2426,7 +2427,7 @@ test('unused image flags inspect every scene and persist while assets are archiv
 
 test('walking through an open door preserves its composed image during transition and never toggles it', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     const door = {
         id: 'door',
         action: 'state_v2',
@@ -2480,7 +2481,7 @@ test('walking through an open door preserves its composed image during transitio
 
 test('slow destination images keep the open-door scene intact until loaded, then start the fade', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     const door = {
         id: 'door',
         action: 'state_v2',
@@ -2538,7 +2539,7 @@ test('slow destination images keep the open-door scene intact until loaded, then
     assert.equal(e.loadingSceneImage, null);
 });
 test('closing preview cancels a destination image load without reopening or navigating', async () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.document = {
         visuals: [
             { id: 'a', kind: 'scene', hotspots: [] },
@@ -2574,7 +2575,7 @@ test('scene preloading waits for image decode, including local layer references'
         }
     };
     try {
-        const e = sceneEditor({});
+        const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
         e.assets = [
             { id: 1, url: '/scene' },
             { id: 2, url: '/layer' },
@@ -2605,7 +2606,7 @@ test('scene preloading waits for image decode, including local layer references'
 });
 
 test('pickup resize keeps image geometry while movement translates it and scaling exceeds the area', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.changed = () => {};
     const h = { id: 'item', action: 'pickup_v2', overlay: true, x: 0.2, y: 0.3, width: 0.2, height: 0.1 };
     e.ensureAreaImageBounds(h);
@@ -2629,7 +2630,7 @@ test('pickup resize keeps image geometry while movement translates it and scalin
     assert.equal(e.areaImageStyle(h).maxWidth, 'none');
 });
 test('resizing extracted pickups including container children preserves their image patch', () => {
-    const e = sceneEditor({});
+    const e = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     e.document = { visuals: [{ id: 'scene', kind: 'scene', hotspots: [] }] };
     e.selected = 'scene';
     const parent = { id: 'box', is_container: true, x: 0, y: 0, width: 1, height: 1 };
@@ -2653,7 +2654,7 @@ test('resizing extracted pickups including container children preserves their im
 });
 
 test('image category filter retains ordering and combines with failed visibility', () => {
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.jobs = [
         { id: 1, category: 'scene', status: 'draft' },
         { id: 2, category: 'inventory', status: 'draft' },
@@ -2678,7 +2679,7 @@ test('image category filter retains ordering and combines with failed visibility
 });
 
 test('category save updates the live image card after polling replaces its object', async () => {
-    const editor = sceneEditor({ categoriesUrl: '/stories/1/image-categories' });
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`, categoriesUrl: '/stories/1/image-categories' });
     const original = { id: 9, category: 'scene', status: 'completed' };
     editor.jobs = [original];
     let complete;
@@ -2705,7 +2706,7 @@ test('category save updates the live image card after polling replaces its objec
 });
 
 test('drag reorder inserts cards and preserves filtered-out positions and failed saves', async () => {
-    const editor = sceneEditor({ orderUrl: '/order' });
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`, orderUrl: '/order' });
     editor.jobs = [1, 2, 3, 4].map((id) => ({ id, status: 'draft', category: id === 2 ? 'inventory' : 'scene' }));
     editor.imageOrder = [1, 2, 3, 4];
     editor.imageCategoryFilter = 'scene';
@@ -2730,7 +2731,7 @@ test('drag reorder inserts cards and preserves filtered-out positions and failed
 });
 
 test('reference dialog puts selected images first only when reopened', () => {
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.assets = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4, archived: true }];
     editor.references = ['3'];
     editor.$refs = { referenceDialog: { showModal() {} }, referenceImagesScroll: { scrollTop: 20 } };
@@ -2754,7 +2755,7 @@ test('reference dialog puts selected images first only when reopened', () => {
 });
 
 test('category edits save explicitly and used categories cannot be deleted', async () => {
-    const editor = sceneEditor({ categoriesUrl: '/categories' });
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`, categoriesUrl: '/categories' });
     editor.jobs = [{ id: 1, category: 'scene' }];
     let saves = 0;
     editor.request = async (url, method, body) => {
@@ -2789,7 +2790,7 @@ test('clicking the selected image again clears the prompt after saving', async (
         dispatchEvent() {},
     };
     try {
-        const editor = sceneEditor({ generationMode: true });
+        const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`, generationMode: true });
         editor.selectedImageId = 5;
         editor.generationName = 'Door';
         editor.generationInput = { prompt: 'A door', video_prompt: 'Open' };

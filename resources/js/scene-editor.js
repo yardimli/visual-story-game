@@ -1,3 +1,6 @@
+import { loopRange, watchLoop } from './video-loop.js';
+import { rememberedScene, rememberScene } from './scene-memory.js';
+import { namedId } from './named-ids.js';
 import { uploadImages } from './image-upload.js';
 import { generationStatuses } from './generation-poll.js';
 import { gameRuntime } from './game-runtime.js';
@@ -15,6 +18,7 @@ import {
     imageModelLabel,
 } from './model-preferences.js';
 export function sceneEditor(options) {
+    const allocateId = options.allocateId || namedId;
     return Object.defineProperties(
         {
             cursorTooltips: {},
@@ -97,7 +101,7 @@ export function sceneEditor(options) {
                 if (!this.newImageCategory.trim()) return;
                 const categories = {
                     ...this.imageCategories,
-                    ['custom_' + crypto.randomUUID()]: this.newImageCategory.trim(),
+                    [await allocateId(this.newImageCategory)]: this.newImageCategory.trim(),
                 };
                 if (await this.saveImageCategories(categories)) this.newImageCategory = '';
             },
@@ -247,6 +251,38 @@ export function sceneEditor(options) {
             videoPickerAreaId: null,
             introVideosLoading: false,
             introVideosError: '',
+            loopPreview: false,
+            loopDurations: {},
+            loopTime(value) {
+                if (value == null || !Number.isFinite(Number(value))) return '';
+                const milliseconds = Math.round(Number(value) * 1000);
+                return String(Math.floor(milliseconds / 1000)).padStart(2, '0') + ':' + String(milliseconds % 1000).padStart(3, '0');
+            },
+            setLoopTime(field, input) {
+                const text = input.value.trim();
+                const valid = /^\d+(?::\d{1,3}|\.\d{1,3})?$/.test(text);
+                const value = text === '' && field === 'end' ? null : Number(text.replace(':', '.'));
+                const start = field === 'start' ? value : (this.visual.background_video_start ?? 0);
+                const end = field === 'end' ? value : this.visual.background_video_end;
+                const duration = this.loopDurations[this.visual.background_video_id];
+                const error = (!valid && value !== null) || start < 0 || (end != null && end <= start) ||
+                    (duration && (start >= duration || (end != null && end > duration)));
+                input.setCustomValidity(error ? 'Enter seconds:milliseconds, with start before end and within the video.' : '');
+                if (error) { input.reportValidity(); return; }
+                this.visual.background_video_start ??= 0;
+                this.visual['background_video_' + field] = value;
+                this.changed();
+            },
+            setupLoopPreview(element) {
+                const scene = this.visual;
+                this.loopDurations[scene.background_video_id] = element.duration;
+                const restart = () => {
+                    element.currentTime = loopRange(scene, element.duration).start;
+                    element.play().catch(() => {});
+                };
+                element.currentTime = loopRange(scene, element.duration).start;
+                return watchLoop(element, () => scene, restart);
+            },
             async loadIntroVideos() {
                 if (!options.videoUrl) return;
                 this.introVideosLoading = true;
@@ -275,7 +311,11 @@ export function sceneEditor(options) {
                 if (this.videoPickerAreaId) {
                     const area = this.visual.hotspots.find((h) => h.id === this.videoPickerAreaId);
                     if (area) area.action_video_id = id;
-                } else if (this.videoPickerBackground) this.visual.background_video_id = id;
+                } else if (this.videoPickerBackground) {
+                    this.visual.background_video_id = id;
+                    this.visual.background_video_start = 0;
+                    this.visual.background_video_end = null;
+                }
                 else this.visual.intro_video_id = id;
                 this.changed();
                 this.$refs.introVideoPicker.close();
@@ -376,7 +416,7 @@ export function sceneEditor(options) {
                     this.imageCategories = data.image_categories || this.imageCategories;
                     this.upgradePageLinks();
                     this.credit(data);
-                    this.restoreVisual();
+                    if (this.restoreVisual()) return;
                     if (this.generationMode) {
                         const params = new URL(window.location.href).searchParams;
                         const job = this.jobs.find((j) => String(j.id) === params.get('image'));
@@ -863,7 +903,23 @@ export function sceneEditor(options) {
                 }
             },
             restoreVisual() {
-                const requested = new URL(window.location.href).searchParams.get('visual');
+                const url = new URL(window.location.href);
+                let requested = url.searchParams.get('visual');
+                if (!this.generationMode && !url.searchParams.has('visual')) {
+                    const saved = rememberedScene(url, this.previewPages.map((page) => ({
+                        ...page,
+                        visuals: Number(page.id) === Number(this.editorPageId) ? this.document.visuals : page.visuals,
+                    })));
+                    if (saved) {
+                        if (Number(saved.pageId) !== Number(this.editorPageId)) {
+                            url.searchParams.set('page', saved.pageId);
+                            url.searchParams.set('visual', saved.visualId);
+                            window.location.replace(url.href);
+                            return true;
+                        }
+                        requested = saved.visualId;
+                    }
+                }
                 this.selected = this.document.visuals.some((v) => v.id === requested)
                     ? requested
                     : this.generationMode && requested
@@ -877,6 +933,8 @@ export function sceneEditor(options) {
                 if (this.selected) url.searchParams.set('visual', this.selected);
                 else url.searchParams.delete('visual');
                 window.history.replaceState(window.history.state, '', url);
+                if (!this.generationMode && this.document.visuals.some((v) => v.id === this.selected && v.kind === 'scene'))
+                    rememberScene(url, this.editorPageId, this.selected);
             },
             choose(id) {
                 this.cancelDraw();
@@ -886,12 +944,12 @@ export function sceneEditor(options) {
                 this.preview = false;
                 this.syncVisualUrl();
             },
-            add(kind, name = null) {
+            async add(kind, name = null) {
                 const dialog = kind === 'dialog';
                 if (dialog) kind = 'scene';
                 if (this.document.visuals.length >= 100) return;
                 const v = {
-                    id: crypto.randomUUID(),
+                    id: await allocateId(name || (kind === 'scene' ? 'Scene state' : 'Object image')),
                     kind,
                     name:
                         name ||
@@ -913,8 +971,8 @@ export function sceneEditor(options) {
                     this.references = [];
                 }
             },
-            newGeneration(kind) {
-                this.add(kind);
+            async newGeneration(kind) {
+                await this.add(kind);
                 this.references = [];
                 this.$nextTick(() =>
                     this.$refs.generationForm?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }),
@@ -1291,27 +1349,29 @@ export function sceneEditor(options) {
                     this.error = 'Could not copy the prompt. Select the prompt text and copy it manually.';
                 }
             },
-            duplicate(name = null) {
+            async duplicate(name = null) {
                 if (!this.visual || this.document.visuals.length >= 100) return;
                 const v = JSON.parse(JSON.stringify(this.visual));
-                v.id = crypto.randomUUID();
+                v.id = await allocateId(name || v.name);
                 v.name = name || v.name + ' copy';
-                const ids = new Map(v.hotspots.map((h) => [h.id, crypto.randomUUID()]));
+                const ids = new Map(await Promise.all(v.hotspots.map(async (h) => [h.id, await allocateId(h.label)])));
                 v.hotspots.forEach((h) => {
                     h.id = ids.get(h.id);
                     if (h.container_parent_id) h.container_parent_id = ids.get(h.container_parent_id);
                     delete h.container_plan_id;
                 });
-                (v.actions || []).forEach((a) => (a.id = crypto.randomUUID()));
-                (v.dialog_frames || []).forEach((frame) => {
-                    frame.id = crypto.randomUUID();
+                for (const a of v.actions || []) a.id = await allocateId(a.label);
+                for (const frame of v.dialog_frames || []) {
+                    frame.id = await allocateId(
+                        this.characters.find((c) => c.id === frame.character_id)?.name || v.name,
+                    );
                     (frame.scene_people || []).forEach((row) => (row.area_id = ids.get(row.area_id)));
-                });
+                }
                 this.document.visuals.push(v);
                 this.choose(v.id);
                 this.changed();
             },
-            applyInteractionProposal(proposal, pageId) {
+            async applyInteractionProposal(proposal, pageId) {
                 const target = proposal._interaction,
                     change = proposal.interaction;
                 if (
@@ -1347,7 +1407,7 @@ export function sceneEditor(options) {
                         throw new Error('This page has reached its 100-visual limit.');
                     if (!object) {
                         object = {
-                            id: crypto.randomUUID(),
+                            id: await allocateId(change.object.name),
                             kind: 'object',
                             name: '',
                             prompt: '',
@@ -1467,11 +1527,11 @@ export function sceneEditor(options) {
                 characters.push({ character_id: id, position });
                 this.setDialogLayout('characters', characters);
             },
-            addDialogFrame() {
+            async addDialogFrame() {
                 if ((this.visual.dialog_frames || []).length >= 200) return;
                 this.visual.dialog_frames ||= [];
                 this.visual.dialog_frames.push({
-                    id: crypto.randomUUID(),
+                    id: await allocateId(this.visual.name),
                     character_id: null,
                     asset_id: null,
                     text: '',
@@ -1518,7 +1578,7 @@ export function sceneEditor(options) {
                     this.$refs.visualNameInput.select();
                 });
             },
-            createNamedVisual() {
+            async createNamedVisual() {
                 const name = this.visualName.trim();
                 if (!name || name.length > 160) {
                     notify('Enter a name between 1 and 160 characters.', 'error');
@@ -1526,8 +1586,8 @@ export function sceneEditor(options) {
                 }
                 if (this.visualAction === 'duplicate') {
                     this.choose(this.visualSourceId);
-                    this.duplicate(name);
-                } else this.add(this.visualAction, name);
+                    await this.duplicate(name);
+                } else await this.add(this.visualAction, name);
                 this.$refs.visualNameDialog.close();
             },
             requestVisualType(kind) {
@@ -1956,20 +2016,21 @@ export function sceneEditor(options) {
                 this.editingVisual = false;
                 this.changed();
             },
-            newHotspot(rect = { x: 0.1, y: 0.1, width: 0.2, height: 0.2 }) {
-                if (!this.visual || this.visual.kind !== 'scene' || this.visual.hotspots.length >= 100) return;
+            async newHotspot(rect = { x: 0.1, y: 0.1, width: 0.2, height: 0.2 }) {
+                const visual = this.visual;
+                if (!visual || visual.kind !== 'scene' || visual.hotspots.length >= 100) return;
                 const h = {
-                    id: crypto.randomUUID(),
-                    label: this.visual.scene_type === 'dialog' ? 'Person' : 'Clickable area',
+                    id: await allocateId(visual.name),
+                    label: visual.scene_type === 'dialog' ? 'Person' : 'Clickable area',
                     description: '',
                     animate_hover_text: true,
                     ...rect,
-                    action: this.visual.scene_type === 'dialog' ? 'pickup_v2' : 'examine',
+                    action: visual.scene_type === 'dialog' ? 'pickup_v2' : 'examine',
                     target_id: null,
                     object_id: null,
                     overlay: false,
                 };
-                this.visual.hotspots.push(h);
+                visual.hotspots.push(h);
                 this.hotspotId = h.id;
                 this.drawing = false;
                 this.beginRename(h);
@@ -2512,7 +2573,7 @@ export function sceneEditor(options) {
                     height: Math.abs(a.y - p.y),
                 };
             },
-            endDraw(e) {
+            async endDraw(e) {
                 if (!this.drag || e.pointerId !== this.drag.pointerId) return;
                 this.moveDraw(e);
                 const rect = this.drawRect;
@@ -2520,7 +2581,7 @@ export function sceneEditor(options) {
                 this.drawRect = null;
                 if (e.currentTarget.hasPointerCapture?.(e.pointerId))
                     e.currentTarget.releasePointerCapture(e.pointerId);
-                if (rect.width >= 0.005 && rect.height >= 0.005) this.newHotspot(rect);
+                if (rect.width >= 0.005 && rect.height >= 0.005) await this.newHotspot(rect);
                 setTimeout(() => {
                     this.suppressImageClick = false;
                 }, 0);
@@ -2589,11 +2650,15 @@ export function sceneEditor(options) {
             pendingInventoryUse: null,
             inventoryUseTimer: null,
 
-            addObjectAction() {
+            async addObjectAction() {
                 if (this.visual?.kind !== 'object') return;
                 this.visual.actions ??= [];
                 if (this.visual.actions.length >= 50) return;
-                this.visual.actions.push({ id: crypto.randomUUID(), label: 'New action', target_id: null });
+                this.visual.actions.push({
+                    id: await allocateId(this.visual.name),
+                    label: 'New action',
+                    target_id: null,
+                });
                 this.changed();
             },
             removeObjectAction(id) {
@@ -2609,10 +2674,10 @@ export function sceneEditor(options) {
             selectSceneBackground() {
                 if (!this.drawing && !this.suppressImageClick) this.hotspotId = '';
             },
-            addSkipRule() {
+            async addSkipRule() {
                 this.visual.skip_rules ??= [];
                 this.visual.skip_rules.push({
-                    id: crypto.randomUUID(),
+                    id: await allocateId(this.visual.name),
                     object_ids: [],
                     target_page_id: null,
                     target_scene_id: null,

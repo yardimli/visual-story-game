@@ -52,14 +52,14 @@ class VideoDrafts
                 continue;
             }
             $asset = $story->assets()->findOrFail($job->{$frame.'_asset_id'});
-            $path = 'videos/'.$job->id.'/'.$frame.'.'.['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'][$asset->mime];
+            $path = NamedIds::path('videos/'.$job->id,$asset->name,['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'][$asset->mime],$story);
             abort_unless(Storage::disk('local')->copy($asset->path, $path), 422, 'Could not snapshot the frame image.');
             $job->{$frame.'_path'} = $path;
         }
         $references = [];
         foreach ($job->reference_asset_ids ?? [] as $index => $id) {
             $asset = $story->assets()->findOrFail($id);
-            $path = 'videos/'.$job->id.'/reference_'.$index.'.'.['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'][$asset->mime];
+            $path = NamedIds::path('videos/'.$job->id,$asset->name,['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'][$asset->mime],$story);
             abort_unless(Storage::disk('local')->copy($asset->path, $path), 422, 'Could not snapshot the reference image.');
             $references[] = $path;
         }

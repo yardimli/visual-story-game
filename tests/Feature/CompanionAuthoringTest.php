@@ -65,7 +65,7 @@ class CompanionAuthoringTest extends TestCase
         $this->apply($message,[0,1])->assertOk();
         $area=$this->page->fresh()->visual_document['visuals'][0]['hotspots'][0];
         $this->assertSame('Pull',$area['action_label']);
-        $this->assertSame('door_open',$area['flag_effects'][0]['key']);
+        $this->assertSame('door_open-001',$area['flag_effects'][0]['key']);
     }
 
     public function test_editor_bridge_uses_manual_scene_validation_and_rejects_replay(): void

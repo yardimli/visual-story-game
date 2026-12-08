@@ -25,7 +25,7 @@ class VideoGeneration extends Model
     protected static function booted(): void
     {
         static::creating(function ($job) {
-            $job->id ??= (string) Str::uuid();
+            $job->id ??= \App\Services\NamedIds::next($job->name, \App\Models\Story::find($job->story_id));
         });
     }
 

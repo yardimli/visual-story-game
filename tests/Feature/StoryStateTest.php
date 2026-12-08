@@ -48,7 +48,7 @@ class StoryStateTest extends TestCase {
   [$u,$s,$p]=$this->fixture();$scene=['id'=>(string)Str::uuid(),'kind'=>'scene','name'=>'Stone','asset_id'=>null,'hotspots'=>[]];$p->update(['visual_document'=>['visuals'=>[$scene]]]);
   $proposal=['changes'=>[['scope'=>'story','fields'=>['game_flags'=>[['key'=>'opened','label'=>'Opened','initial'=>false]]]],['scope'=>'visual','page_id'=>$p->id,'visual_id'=>$scene['id'],'fields'=>['skip_rules'=>[['id'=>(string)Str::uuid(),'object_ids'=>[],'flag_conditions'=>[['key'=>'opened','value'=>true]],'target_page_id'=>$p->id,'target_scene_id'=>$scene['id']]]]]]];
   $proposal['_review']=app(CompanionChanges::class)->prepare($s,$proposal);$m=$s->messages()->create(['user_id'=>$u->id,'role'=>'assistant','content'=>'Review','proposal'=>$proposal]);
-  $this->postJson(route('companion.changes',[$s,$m]),['selected'=>[0,1]])->assertOk();$this->assertSame('opened',$s->fresh()->game_flags[0]['key']);
+  $this->postJson(route('companion.changes',[$s,$m]),['selected'=>[0,1]])->assertOk();$this->assertSame('opened-001',$s->fresh()->game_flags[0]['key']);
  }
  public function test_all_page_images_and_presentation_order_are_story_scoped():void{
   [$u,$s,$p]=$this->fixture();$second=$s->pages()->create(['position'=>2,'title'=>'Porch']);

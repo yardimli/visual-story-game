@@ -11,7 +11,7 @@ class SceneStateImageController extends Controller
     public function store(Request $request, Story $story, SceneStateImages $images)
     {
         abort_unless($story->user_id === $request->user()->id, 404);
-        $data = $request->validate(['scene_id' => 'required|uuid', 'area_ids' => 'present|array|max:100', 'area_ids.*' => 'uuid|distinct',
+        $data = $request->validate(['scene_id' => 'required|game_id', 'area_ids' => 'present|array|max:100', 'area_ids.*' => 'game_id|distinct',
             'revision' => 'required|integer', 'name' => 'sometimes|required|string|max:160', 'preview' => 'sometimes|boolean']);
         foreach ($story->pages as $page) {
             foreach ($page->visual_document['visuals'] ?? [] as $scene) {

@@ -133,3 +133,5 @@ Route::middleware('auth')->group(function () {
 });
 
 require __DIR__.'/auth.php';
+
+Route::post('/named-ids', [\App\Http\Controllers\NamedIdController::class, 'store'])->middleware(['auth','throttle:1200,1'])->name('named-ids.store');

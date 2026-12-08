@@ -78,11 +78,12 @@ export function studioAutosave(initialRevision, options = {}) {
             delete window.vsgAutosave;
         },
         selectPage(id, position) {
+            const changedPage = Number(id) !== Number(this.activePageId);
             this.activePageId = Number(id);
             this.activePosition = position;
             const url = new URL(window.location.href);
             url.searchParams.set('page', id);
-            url.searchParams.delete('visual');
+            if (changedPage) url.searchParams.set('visual', '');
             window.history.replaceState(null, '', url);
         },
         scrollToActivePage() {
@@ -121,7 +122,8 @@ export function studioAutosave(initialRevision, options = {}) {
             if (Number(id) === this.activePageId || !(await this.flush())) return;
             const url = new URL(window.location.href);
             url.searchParams.set('page', id);
-            url.searchParams.delete('visual');
+            // An explicit page choice starts at its first scene, not the last visited page.
+            url.searchParams.set('visual', '');
             url.searchParams.delete('test');
             window.location.assign(url.href);
         },

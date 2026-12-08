@@ -10,12 +10,17 @@ class CompanionChanges {
   'inventory'=>['sound_id'=>'nullable','action_sound_id'=>'nullable','name'=>'required|string|max:160','description'=>'nullable|string|max:3000','description_position'=>'in:top,bottom','asset_id'=>'nullable|integer','prompt'=>'nullable|string|max:10000','actions'=>'array|max:50'],
   'story'=>['ui_theme'=>'required|string|max:80','cover_asset_id'=>'nullable|integer','unavailable_timeout_ms'=>'integer|min:0|max:60000','unavailable_text'=>'nullable|string|max:3000','gameplay_messages'=>'array','game_flags'=>'array|max:100','title'=>'required|string|max:160','premise'=>'nullable|string|max:5000','genre'=>'nullable|string|max:80','language'=>'required|string|max:80','style'=>'nullable|string|max:5000','bible'=>'nullable|string|max:40000','llm_model'=>'nullable|string|max:200','image_model'=>'nullable|string|max:200'],
   'page'=>['title'=>'required|string|max:160','narrative'=>'nullable|string|max:10000','interaction_plan'=>'nullable|string|max:10000'],
-  'visual'=>['background_video_id'=>'nullable|uuid','background_video_enabled'=>'boolean','background_video_muted'=>'boolean','background_video_loops'=>'integer|min:1|max:99','dialog_layout'=>'array','intro_video_id'=>'nullable|uuid','intro_video_repeat'=>'boolean','intro_video_pause_music'=>'boolean','intro_video_muted'=>'boolean','dialog_background'=>'regex:/^#[0-9a-fA-F]{6}$/','dialog_border'=>'regex:/^#[0-9a-fA-F]{6}$/','dialog_footer'=>'regex:/^#[0-9a-fA-F]{6}$/','sound_id'=>'nullable','action_sound_id'=>'nullable','music_mode'=>'in:keep,replace,stop','music_id'=>'nullable|integer','music_loop'=>'boolean','sound_volume'=>'numeric|min:0|max:1','sound_loop'=>'boolean','skip_rules'=>'array|max:50','video_prompt'=>'nullable|string|max:5000','description_position'=>'sometimes|in:top,bottom,top_left,top_right,bottom_left,bottom_right','description_width'=>'sometimes|integer|in:100,90,80,70,60,50,40','name'=>'required|string|max:160','description'=>'nullable|string|max:3000','prompt'=>'nullable|string|max:10000','asset_id'=>'nullable|integer'],
-  'hotspot'=>['action_video_id'=>'nullable|uuid','action_video_pause_music'=>'boolean','state_asset_id'=>'nullable|integer','state_flag'=>'nullable|string','collectible_flag'=>'nullable|string','image_bounds'=>'array','overlay_bounds'=>'array','default_bounds'=>'array','default_overlay_bounds'=>'array','changed_unavailable_text'=>'nullable|string|max:3000','click_behavior'=>'in:text,direct','action_preset'=>'string|max:40','action_label'=>'nullable|string|max:160','changed_action_label'=>'nullable|string|max:160','restart_game'=>'boolean','auto_state'=>'array','visible_when'=>'array|max:100','disabled_when'=>'array|max:100','move_after_examine'=>'boolean','action_sound_id'=>'nullable','sound_id'=>'nullable','sound_volume'=>'numeric|min:0|max:1','initial_empty'=>'boolean','placement_enabled'=>'boolean','state_description_immediate'=>'boolean','state_description'=>'nullable|string|max:3000','state_prompt'=>'nullable|string|max:3000','action_cursor'=>'in:auto,pointer,grab,help,alias,crosshair,zoom-in,not-allowed,default','cursor'=>'in:auto,pointer,grab,help,alias,crosshair,zoom-in,not-allowed,default','availability_enabled'=>'boolean','flag_conditions'=>'array|max:100','flag_effects'=>'array|max:100','required_items'=>'array|max:100','unavailable_text'=>'nullable|string|max:3000','animate_hover_text'=>'boolean','overlay_always'=>'boolean','show_hover_text'=>'boolean','overlay_asset_id'=>'nullable|integer','image_size'=>'numeric|min:1|max:500','overlay_alignment'=>'in:top,middle,bottom','target_scene_id'=>'nullable|uuid','target_page_id'=>'nullable|integer','description_position'=>'sometimes|in:top,bottom,area_top,area_bottom','interaction_text'=>'nullable|string|max:3000','fallback_text'=>'nullable|string|max:3000','inventory_rules'=>'array|max:100','choices'=>'array|max:20','label'=>'required|string|max:160','description'=>'nullable|string|max:3000','action'=>'required|in:examine,inspect,pickup,pickup_v2,state_v2,transition,inventory,choices,next_page,page,complete','object_id'=>'nullable|uuid','target_id'=>'nullable|uuid','overlay'=>'required|boolean','x'=>'required|numeric|min:0|max:1','y'=>'required|numeric|min:0|max:1','width'=>'required|numeric|min:0.005|max:1','height'=>'required|numeric|min:0.005|max:1'],
+  'visual'=>['background_video_id'=>'nullable|game_id','background_video_enabled'=>'boolean','background_video_muted'=>'boolean','background_video_loops'=>'integer|min:1|max:99','dialog_layout'=>'array','intro_video_id'=>'nullable|game_id','intro_video_repeat'=>'boolean','intro_video_pause_music'=>'boolean','intro_video_muted'=>'boolean','dialog_background'=>'regex:/^#[0-9a-fA-F]{6}$/','dialog_border'=>'regex:/^#[0-9a-fA-F]{6}$/','dialog_footer'=>'regex:/^#[0-9a-fA-F]{6}$/','sound_id'=>'nullable','action_sound_id'=>'nullable','music_mode'=>'in:keep,replace,stop','music_id'=>'nullable|integer','music_loop'=>'boolean','sound_volume'=>'numeric|min:0|max:1','sound_loop'=>'boolean','skip_rules'=>'array|max:50','video_prompt'=>'nullable|string|max:5000','description_position'=>'sometimes|in:top,bottom,top_left,top_right,bottom_left,bottom_right','description_width'=>'sometimes|integer|in:100,90,80,70,60,50,40','name'=>'required|string|max:160','description'=>'nullable|string|max:3000','prompt'=>'nullable|string|max:10000','asset_id'=>'nullable|integer'],
+  'hotspot'=>['action_video_id'=>'nullable|game_id','action_video_pause_music'=>'boolean','state_asset_id'=>'nullable|integer','state_flag'=>'nullable|string','collectible_flag'=>'nullable|string','image_bounds'=>'array','overlay_bounds'=>'array','default_bounds'=>'array','default_overlay_bounds'=>'array','changed_unavailable_text'=>'nullable|string|max:3000','click_behavior'=>'in:text,direct','action_preset'=>'string|max:40','action_label'=>'nullable|string|max:160','changed_action_label'=>'nullable|string|max:160','restart_game'=>'boolean','auto_state'=>'array','visible_when'=>'array|max:100','disabled_when'=>'array|max:100','move_after_examine'=>'boolean','action_sound_id'=>'nullable','sound_id'=>'nullable','sound_volume'=>'numeric|min:0|max:1','initial_empty'=>'boolean','placement_enabled'=>'boolean','state_description_immediate'=>'boolean','state_description'=>'nullable|string|max:3000','state_prompt'=>'nullable|string|max:3000','action_cursor'=>'in:auto,pointer,grab,help,alias,crosshair,zoom-in,not-allowed,default','cursor'=>'in:auto,pointer,grab,help,alias,crosshair,zoom-in,not-allowed,default','availability_enabled'=>'boolean','flag_conditions'=>'array|max:100','flag_effects'=>'array|max:100','required_items'=>'array|max:100','unavailable_text'=>'nullable|string|max:3000','animate_hover_text'=>'boolean','overlay_always'=>'boolean','show_hover_text'=>'boolean','overlay_asset_id'=>'nullable|integer','image_size'=>'numeric|min:1|max:500','overlay_alignment'=>'in:top,middle,bottom','target_scene_id'=>'nullable|game_id','target_page_id'=>'nullable|integer','description_position'=>'sometimes|in:top,bottom,area_top,area_bottom','interaction_text'=>'nullable|string|max:3000','fallback_text'=>'nullable|string|max:3000','inventory_rules'=>'array|max:100','choices'=>'array|max:20','label'=>'required|string|max:160','description'=>'nullable|string|max:3000','action'=>'required|in:examine,inspect,pickup,pickup_v2,state_v2,transition,inventory,choices,next_page,page,complete','object_id'=>'nullable|game_id','target_id'=>'nullable|game_id','overlay'=>'required|boolean','x'=>'required|numeric|min:0|max:1','y'=>'required|numeric|min:0|max:1','width'=>'required|numeric|min:0.005|max:1','height'=>'required|numeric|min:0.005|max:1'],
  ];
  public function prepare(Story $story,array $proposal, $pages=null): array {
   $pages=($pages??$story->pages()->get())->keyBy('id');$requests=$proposal['changes']??[];$items=[];
   if(!is_array($requests)||count($requests)>300)$this->invalid('Too many proposed changes.');
+  $flagNames=[];$existingFlagKeys=array_column($story->game_flags??[],'key');
+  foreach($requests as $candidate)if(($candidate['scope']??null)==='story' && isset($candidate['fields']['game_flags'])){
+   foreach(app(StoryFlags::class)->validate($candidate['fields']['game_flags']) as $flag)if(!in_array($flag['key'],$existingFlagKeys,true))$flagNames[$flag['key']]??=NamedIds::next($flag['label'],$story);
+  }
+  if($flagNames)$requests=app(StoryFlags::class)->renameKeys($requests,$flagNames);
   $validationStory=clone $story;
   foreach($requests as $candidate)if(($candidate['scope']??null)==='story' && isset($candidate['fields']['game_flags']))$validationStory->game_flags=app(StoryFlags::class)->validate($candidate['fields']['game_flags']);
   // Backward-compatible prose proposals become the same field-level review items.
@@ -48,7 +53,7 @@ class CompanionChanges {
     $fields=Validator::make($request['fields']??[],array_intersect_key(self::RULES['inventory'],$request['fields']??[]))->validate();
     if($scope==='create_inventory'){
      Validator::make($fields,['name'=>'required|string|max:160'])->validate();
-     $items[]=['id'=>count($items),'scope'=>$scope,'title'=>'Create inventory item / '.$fields['name'],'before'=>null,'after'=>array_merge(['id'=>(string)Str::uuid(),'kind'=>'object','asset_id'=>null,'description'=>'','prompt'=>'','hotspots'=>[],'actions'=>[]],$fields)];
+     $items[]=['id'=>count($items),'scope'=>$scope,'title'=>'Create inventory item / '.$fields['name'],'before'=>null,'after'=>array_merge(['id'=>\App\Services\NamedIds::next($fields['name']??$fields['label']??null,$story),'kind'=>'object','asset_id'=>null,'description'=>'','prompt'=>'','hotspots'=>[],'actions'=>[]],$fields)];
     }else foreach($fields as $field=>$value)if(($shared[$field]??null)!==$value)$items[]=['id'=>count($items),'scope'=>'inventory','item_id'=>$shared['id'],'field'=>$field,'title'=>'Inventory / '.$shared['name'].' / '.ucfirst($field),'before'=>$shared[$field]??null,'after'=>$value];
     continue;
    }
@@ -77,7 +82,7 @@ class CompanionChanges {
     $fields=Validator::make($request['fields']??[],self::RULES['page']+['visuals'=>'sometimes|array|max:100'])->validate();
     $after=$pages->get($request['after_page_id']??null);if(!$after)$this->invalid('Choose an existing page to insert after.');
     $visuals=$fields['visuals']??[];
-    foreach($visuals as &$v){$v['id']=(string)Str::uuid();if(!empty($v['dialog_frames']))$v['dialog_frames']=app(DialogAuthoring::class)->frames($story,$v['dialog_frames']);$v['hotspots']??=[];foreach($v['hotspots'] as &$h){$h['id']=(string)Str::uuid();$h+=['overlay'=>false,'target_id'=>null,'object_id'=>null,'description'=>''];}unset($h);}unset($v);
+    foreach($visuals as &$v){$v['id']=\App\Services\NamedIds::next($v['name']??null,$story);if(!empty($v['dialog_frames']))$v['dialog_frames']=app(DialogAuthoring::class)->frames($story,$v['dialog_frames']);$v['hotspots']??=[];foreach($v['hotspots'] as &$h){$h['id']=\App\Services\NamedIds::next($h['label']??null,$story);$h+=['overlay'=>false,'target_id'=>null,'object_id'=>null,'description'=>''];}unset($h);}unset($v);
     foreach(['narrative','interaction_plan'] as $textField)if(array_key_exists($textField,$fields))$fields=array_merge($fields,PageRichText::companion($textField,$fields[$textField]));
     $fields['visual_document']=app(SceneDocument::class)->validate($validationStory,['visuals'=>$visuals]);unset($fields['visuals']);
     $items[]=['id'=>count($items),'scope'=>'create_page','after_page_id'=>$after->id,'title'=>'Create page after '.$after->title.' / '.$fields['title'],'before'=>null,'after'=>$fields];continue;
@@ -89,8 +94,8 @@ class CompanionChanges {
    if($scope==='create_visual'){
     $fields=$request['fields']??[];
     if(!empty($fields['dialog_frames']))$fields['dialog_frames']=app(DialogAuthoring::class)->frames($story,$fields['dialog_frames']);
-    $fields['id']=(string)Str::uuid();$fields['kind']??='scene';$fields['hotspots']??=[];
-    foreach($fields['hotspots'] as &$h){$h['id']=(string)Str::uuid();$h+=['overlay'=>false,'target_id'=>null,'object_id'=>null,'description'=>''];}unset($h);
+    $fields['id']=\App\Services\NamedIds::next($fields['name']??$fields['label']??null,$story);$fields['kind']??='scene';$fields['hotspots']??=[];
+    foreach($fields['hotspots'] as &$h){$h['id']=\App\Services\NamedIds::next($h['label']??null,$story);$h+=['overlay'=>false,'target_id'=>null,'object_id'=>null,'description'=>''];}unset($h);
     $doc=$page->visual_document??['visuals'=>[]];$doc['visuals'][]=$fields;
     $validated=app(SceneDocument::class)->validate($validationStory,$doc,$page->id);
     $fields=collect($validated['visuals'])->firstWhere('id',$fields['id']);
@@ -108,10 +113,10 @@ class CompanionChanges {
     if(($source['kind']??null)!=='scene'||($destination['kind']??null)!=='scene')$this->invalid('Choose source and destination scenes on the same page.');
     if($source['id']===$destination['id'])$this->invalid('Choose a different destination scene.');
     $ids=$request['hotspot_ids']??array_column($source['hotspots'],'id');
-    Validator::make(['ids'=>$ids],['ids'=>'required|array|min:1|max:100','ids.*'=>'required|uuid|distinct'])->validate();
+    Validator::make(['ids'=>$ids],['ids'=>'required|array|min:1|max:100','ids.*'=>'required|game_id|distinct'])->validate();
     foreach($ids as $id){
      $area=collect($source['hotspots'])->firstWhere('id',$id);if(!$area)$this->invalid('The source area does not belong to the source scene.');
-     $area['id']=(string)Str::uuid();
+     $area['id']=\App\Services\NamedIds::next($area['label']??null,$story);
      $items[]=array_merge($base,['id'=>count($items),'scope'=>'copy_area','visual_id'=>$destination['id'],'source_visual_id'=>$source['id'],'title'=>$label.' / Copy '.$area['label'].' from '.$source['name'].' to '.$destination['name'],'before'=>null,'after'=>$area]);
     }
     continue;
@@ -143,7 +148,7 @@ class CompanionChanges {
     if(!is_array($fields))$this->invalid('Invalid proposed fields.');
     foreach(array_keys($fields) as $field)if(!isset(self::RULES['hotspot'][$field]))$this->invalid('Unsupported proposal field: '.$field.'.');
     $field=null;
-    $area=array_merge(['id'=>(string)Str::uuid(),'description'=>'','overlay'=>false,'target_id'=>null,'object_id'=>null],$fields);
+    $area=array_merge(['id'=>\App\Services\NamedIds::next($fields['name']??$fields['label']??null,$story),'description'=>'','overlay'=>false,'target_id'=>null,'object_id'=>null],$fields);
     $candidate=$visual;$candidate['hotspots']=[$area];
     $validated=app(SceneDocument::class)->validate($validationStory,['visuals'=>array_map(fn($v)=>$v['id']===$visual['id']?$candidate:array_merge($v,['hotspots'=>[]]),$page->visual_document['visuals'])],$page->id);
     $area=collect($validated['visuals'])->firstWhere('id',$visual['id'])['hotspots'][0];
@@ -235,7 +240,7 @@ class CompanionChanges {
     if($scope==='hotspot'){$doc['visuals'][$vi]['hotspots'][$hi][$item['field']]=$item['after'];continue;}
     $objectId=$doc['visuals'][$vi]['hotspots'][$hi]['object_id']??null;
     $object=$inventory->get($objectId)??collect($doc['visuals'])->firstWhere('id',$objectId);
-    if(!$object){$objectId=(string)Str::uuid();$object=['id'=>$objectId,'kind'=>'object','asset_id'=>null,'hotspots'=>[]];}
+    if(!$object){$objectId=\App\Services\NamedIds::next($item['after']['name']??null,$s);$object=['id'=>$objectId,'kind'=>'object','asset_id'=>null,'hotspots'=>[]];}
     if($object['kind']!=='object')$this->invalid('Invalid object reference.');
     $inventory[$objectId]=array_merge($object,$item['after']);$inventoryDirty=true;
     $doc['visuals'][$vi]['hotspots'][$hi]['object_id']=$objectId;$objects[$item['id']]=$objectId;

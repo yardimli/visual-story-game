@@ -5,10 +5,7 @@ use Illuminate\Validation\ValidationException;
 use App\Models\Story;
 class StoryFlags {
  public function generatedKey(string $name,array $flags):string {
-  $base=trim(str_replace('-', '_',\Illuminate\Support\Str::slug($name)), '_');
-  if($base===''||!preg_match('/^[a-z]/',$base))$base='flag_'.$base;
-  $base=rtrim(substr($base,0,64),'_');$keys=array_column($flags,'key');$key=$base;$n=1;
-  while(in_array($key,$keys,true)){$suffix='_'.($n++);$key=rtrim(substr($base,0,64-strlen($suffix)),'_').$suffix;}
+  do{$key=NamedIds::next($name);}while(in_array($key,array_column($flags,'key'),true));
   return $key;
  }
  public function renameKeys(array $value,array $mapping):array {
@@ -20,7 +17,7 @@ class StoryFlags {
   foreach($value as $key=>$item){if(is_array($item))$value[$key]=$this->renameKeys($item,$mapping);elseif(is_string($item)&&isset($mapping[$item])&&in_array($key,['key','state_flag','collectible_flag'],true))$value[$key]=$mapping[$item];}
   return $value;
  }
- public function validate(array $flags): array {return Validator::make(['flags'=>$flags],['flags'=>'array|max:100','flags.*'=>'array:key,label,initial','flags.*.key'=>['required','string','distinct','regex:/^[a-z][a-z0-9_]{0,63}$/'],'flags.*.label'=>'required|string|max:160','flags.*.initial'=>'required|boolean'])->validate()['flags'];}
+ public function validate(array $flags): array {return Validator::make(['flags'=>$flags],['flags'=>'array|max:100','flags.*'=>'array:key,label,initial','flags.*.key'=>['required','string','distinct','regex:/^[a-z0-9][a-z0-9_-]{0,63}$/'],'flags.*.label'=>'required|string|max:160','flags.*.initial'=>'required|boolean'])->validate()['flags'];}
  public function inspectDocument(array $doc,string $flag,string $prefix,bool $remove=false):array {
   $uses=[];
   $walk=function(array $node,string $path)use(&$walk,&$uses,$flag,$remove):array {

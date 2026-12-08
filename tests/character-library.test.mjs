@@ -1,10 +1,11 @@
+let idSequence = 0;
 import { sceneEditor } from '../resources/js/scene-editor.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { characterLibrary } from '../resources/js/character-library.js';
 
 function library() {
-    const state = characterLibrary({ pageId: 5 });
+    const state = characterLibrary({ allocateId: async text => `${text || "item"}-${++idSequence}`, pageId: 5 });
     state.defaultPrompt = 'Original character prompt';
     state.defaultModifier = 'Original outfit';
     state.presets = Array.from({ length: 25 }, (_, i) => ({
@@ -42,10 +43,10 @@ test('new characters and appearance sets start with editable independent presets
     assert.equal(state.currentSet.views.length, 25);
     assert.equal(state.draft.description, 'Original character prompt');
     state.currentSet.views[0].prompt = 'Edited';
-    const another = state.makeSet('Winter');
+    const another = await state.makeSet('Winter');
     assert.equal(another.views[0].prompt, 'Default pose prompt');
     assert.ok(another.views.every((v) => !v.image_id && !v.asset_id));
-    state.addPose();
+    await state.addPose();
     assert.equal(state.currentSet.views[25].label, 'Additional pose 1');
     assert.equal(state.currentSet.views[25].group, 'Additional');
 });
@@ -103,8 +104,8 @@ test('failed saves prevent navigating away from edited prompts', async () => {
     assert.equal(state.draft, original);
 });
 
-test('character view selection uses the image draft references and keeps other selections', () => {
-    const editor = sceneEditor({});
+test('character view selection uses the image draft references and keeps other selections', async () => {
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.characters = [{ id: 'mira', views: [{ asset_id: 2 }, { asset_id: 3 }, { asset_id: null }] }];
     editor.references = ['1', '3'];
     assert.deepEqual(editor.characterReferenceIds, ['2', '3']);
@@ -152,7 +153,7 @@ test('character speech model changes choose a compatible voice and can return to
 });
 
 test('dialogue audio uses speaker defaults and otherwise inherits story voice settings', async () => {
-    const editor = sceneEditor({});
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.characters = [{ id: 'mira', speech_model: 'character-model', speech_voice: 'character-voice' }];
     editor.audioSettings = { voices: { scene: { model: 'story-model', voice: 'story-voice', instructions: 'Calm' } } };
     let args;
@@ -173,8 +174,8 @@ test('dialogue audio uses speaker defaults and otherwise inherits story voice se
     assert.deepEqual(args, ['Welcome', 'scene', editor.audioSettings.voices.scene]);
 });
 
-test('adding any click area unchecks scene automatic advance', () => {
-    const editor = sceneEditor({});
+test('adding any click area unchecks scene automatic advance', async () => {
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.document = {
         visuals: [{ id: 'scene', kind: 'scene', hotspots: [], auto_advance: { enabled: true, delay_seconds: 1 } }],
     };

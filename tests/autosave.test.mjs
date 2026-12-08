@@ -25,7 +25,7 @@ test('tab and page navigation save first and perform a full page load', async ()
         assert.equal(state.tab, 'visuals');
         await state.navigatePage(13);
         assert.equal(navigations[1].searchParams.get('page'), '13');
-        assert.equal(navigations[1].searchParams.has('visual'), false);
+        assert.equal(navigations[1].searchParams.get('visual'), '');
     } finally {
         globalThis.window = previous;
     }

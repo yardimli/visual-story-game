@@ -24,7 +24,8 @@ class AssetController extends Controller {
         try {
         \Illuminate\Support\Facades\DB::transaction(function()use($request,$story,$captions,$model,&$uploaded,&$paths){
         foreach($request->file('images') as $index=>$file) {
-            $path=$file->store('stories/'.$story->id,'local');
+            $path=\App\Services\NamedIds::path('stories/'.$story->id,pathinfo($file->getClientOriginalName(),PATHINFO_FILENAME),$file->extension(),$story);
+            $path=$file->storeAs(dirname($path),basename($path),'local');
             if(!$path)throw new \RuntimeException('Could not save the uploaded image.');
             $paths[]=$path;
             $asset=$story->assets()->create(['caption'=>$captions[$index],'caption_model'=>$model,'name'=>$file->getClientOriginalName(),'path'=>$path,'mime'=>$file->getMimeType(),'bytes'=>$file->getSize(),'role'=>$request->role]);

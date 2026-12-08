@@ -13,7 +13,7 @@ class VideoRelayController extends Controller
     public function store(Request $request, VideoEngines $engines)
     {
         $data = $request->validate([
-            'job_id' => 'required|uuid', 'metadata' => 'required|json',
+            'job_id' => 'required|game_id', 'metadata' => 'required|json',
             'first' => 'required|image|mimes:png,jpg,jpeg,webp|max:20480',
             'last' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:20480',
             'references' => 'sometimes|array|max:9',
@@ -43,13 +43,13 @@ class VideoRelayController extends Controller
             ]);
             foreach (['first', 'last'] as $frame) {
                 if ($file = $request->file($frame)) {
-                    $job->{$frame.'_path'} = $file->storeAs('videos/'.$job->id, $frame.'.'.$file->extension(), 'local');
+                    $job->{$frame.'_path'} = $file->storeAs('videos/'.$job->id, basename(\App\Services\NamedIds::path('videos/'.$job->id,$job->name,$file->extension())), 'local');
                     abort_unless($job->{$frame.'_path'}, 500, 'Could not store frame.');
                 }
             }
             $paths = [];
             foreach ($references as $index => $file) {
-                $path = $file->storeAs('videos/'.$job->id, 'reference_'.$index.'.'.$file->extension(), 'local');
+                $path = $file->storeAs('videos/'.$job->id, basename(\App\Services\NamedIds::path('videos/'.$job->id,$job->name,$file->extension())), 'local');
                 abort_unless($path, 500, 'Could not store reference image.');
                 $paths[] = $path;
             }

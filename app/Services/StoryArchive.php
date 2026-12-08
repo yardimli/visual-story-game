@@ -67,9 +67,13 @@ class StoryArchive
     {
         $zip = new ZipArchive;
         if ($zip->open($path) !== true) $this->fail('Choose a valid game ZIP archive.');
-        $directory = 'imports/'.Str::uuid();
+        $directory = null;
         try {
             $manifest = $this->readManifest($zip);
+            $importTitle=$manifest['tables']['stories'][0]['title']??null;
+            $directory=NamedIds::path('imports',$importTitle);
+            $mediaNames=[];
+            foreach($manifest['tables'] as $rows)foreach($rows as $row)if(isset($row['path']))$mediaNames[$row['path']]=$row['name']??$importTitle;
             $mediaPaths = [];
             foreach ($manifest['media'] as $entry => $metadata) {
                 if (!is_string($entry) || !preg_match('#^media/[a-f0-9]{64}$#D', $entry)
@@ -79,7 +83,7 @@ class StoryArchive
                 if (!$stat || $stat['size'] !== $metadata['bytes']) $this->fail('Archive media is missing or damaged.');
                 $stream = $zip->getStream($entry);
                 if (!$stream) $this->fail('Could not read archive media.');
-                $destination = $directory.'/'.basename($entry);
+                $destination = NamedIds::path($directory,$mediaNames[$entry]??null,'',$importTitle);
                 try {
                     if (!Storage::disk('local')->put($destination, $stream)) $this->fail('Could not store imported media.');
                 } finally { fclose($stream); }
@@ -133,7 +137,7 @@ class StoryArchive
                         }
                         if ($table === 'stories') $insert['cover_asset_id'] = null;
                         if (in_array($table, ['video_generations', 'story_characters'])) {
-                            $id = (string) Str::uuid();
+                            $id = \App\Services\NamedIds::next($row['name']??null,$row['title']??null);
                             DB::table($table)->insert($this->encode(['id' => $id] + $insert));
                         } else {
                             $id = DB::table($table)->insertGetId($this->encode($insert));
@@ -153,7 +157,7 @@ class StoryArchive
                 return Story::findOrFail(array_values($maps['stories'])[0]);
             });
         } catch (\Throwable $e) {
-            Storage::disk('local')->deleteDirectory($directory);
+            if($directory)Storage::disk('local')->deleteDirectory($directory);
             if ($e instanceof ValidationException) throw $e;
             if ($e instanceof \Illuminate\Database\QueryException || $e instanceof \JsonException || $e instanceof \TypeError)
                 $this->fail('The archive contains invalid story data. Nothing was imported.');
@@ -280,7 +284,7 @@ class StoryArchive
         if ($table && $value !== null && $value !== '' && $value !== 'silent') {
             if (isset($maps[$table][$value])) return $maps[$table][$value];
             // Historical references to deleted records must never point at another user's records.
-            if (is_numeric($value) || Str::isUuid((string) $value)) return null;
+            if (is_numeric($value) || \App\Services\NamedIds::valid((string) $value)) return null;
         }
         return $value;
     }

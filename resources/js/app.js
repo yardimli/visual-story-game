@@ -498,7 +498,7 @@ Alpine.data('creativeCompanion', (options) => ({
             try {
                 if (window.vsgAutosave?.tab !== 'visuals' || !editor)
                     throw new Error('Open Scenes and select the original area to apply this suggestion.');
-                const objectId = editor.applyInteractionProposal(item.proposal, options.pageId);
+                const objectId = await editor.applyInteractionProposal(item.proposal, options.pageId);
                 if (!(await editor.flush())) return;
                 if (objectId) {
                     const url = new URL(options.imageStudio, window.location.origin);

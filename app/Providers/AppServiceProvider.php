@@ -19,6 +19,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \Illuminate\Support\Facades\Validator::extend('game_id', fn($attribute,$value)=>is_string($value)&&\App\Services\NamedIds::valid($value));
         $lastVideoScan = 0;
         \Illuminate\Support\Facades\Queue::looping(function (\Illuminate\Queue\Events\Looping $event) use (&$lastVideoScan) {
             if (config('video.mode') !== 'relay' || $event->connectionName !== 'database'

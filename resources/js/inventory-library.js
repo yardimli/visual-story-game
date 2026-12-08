@@ -1,3 +1,4 @@
+import { namedId } from './named-ids.js';
 import { notify } from './toasts';
 export function inventoryLibrary(url) {
     return {
@@ -109,9 +110,9 @@ export function inventoryLibrary(url) {
                 this.saving = false;
             }
         },
-        create() {
+        async create() {
             this.items.push({
-                id: crypto.randomUUID(),
+                id: await namedId('New inventory item'),
                 name: 'New inventory item',
                 kind: 'object',
                 asset_id: null,
@@ -135,9 +136,9 @@ export function inventoryLibrary(url) {
             }
             this.$refs.inventoryImages.close();
         },
-        addAction(item) {
+        async addAction(item) {
             item.actions ??= [];
-            item.actions.push({ id: crypto.randomUUID(), label: 'New action', target_id: null });
+            item.actions.push({ id: await namedId(item.name), label: 'New action', target_id: null });
             this.changed();
         },
         requestDelete(item) {

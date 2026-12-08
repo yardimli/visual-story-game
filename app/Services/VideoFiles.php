@@ -21,7 +21,7 @@ class VideoFiles
                 return;
             }
             abort_if(in_array($job->status, ['failed', 'cancelling', 'cancelled']), 409, 'This job has failed.');
-            $path = 'videos/'.$job->id.'/result.mp4';
+            $path = NamedIds::path('videos/'.$job->id,$job->name,'mp4');
             $stream = fopen($source, 'rb');
             try {
                 abort_unless(Storage::disk('local')->put($path, $stream), 500, 'Could not store video.');

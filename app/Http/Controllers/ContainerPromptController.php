@@ -7,7 +7,7 @@ use Illuminate\Validation\ValidationException;
 class ContainerPromptController extends Controller {
  public function store(Request $request,Story $story,StoryPage $page,OpenRouter $router,LlmBudget $budget) {
   abort_unless($story->user_id===$request->user()->id&&$page->story_id===$story->id,404);
-  $data=$request->validate(['user_prompt'=>'required|string|max:10000','model'=>'required|string|max:200','request_key'=>'required|uuid','visual_id'=>'required|uuid','area_id'=>'required|uuid','contents'=>'required|array|min:1|max:12','contents.*.object_id'=>'required|uuid|distinct','padding'=>'sometimes|array:top,right,bottom,left','padding.*'=>'integer|min:0|max:500']);
+  $data=$request->validate(['user_prompt'=>'required|string|max:10000','model'=>'required|string|max:200','request_key'=>'required|game_id','visual_id'=>'required|game_id','area_id'=>'required|game_id','contents'=>'required|array|min:1|max:12','contents.*.object_id'=>'required|game_id|distinct','padding'=>'sometimes|array:top,right,bottom,left','padding.*'=>'integer|min:0|max:500']);
   $context=app(\App\Services\ContainerPlans::class)->validate($story,$page,$data+['name'=>'Prompt draft','prompt'=>$data['user_prompt']]);
   $visual=collect($page->visual_document['visuals'])->firstWhere('id',$data['visual_id']);$area=collect($visual['hotspots'])->firstWhere('id',$data['area_id']);
   $user=$request->user();$key=$user->openrouter_key?:config('story.openrouter_key');

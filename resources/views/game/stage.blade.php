@@ -151,7 +151,7 @@
                             preload="auto"
                             aria-label="Scene background video"
                             x-effect="audioMuted;sceneTransition;introVideo;preview;$nextTick(()=>playBackgroundVideo($el))"
-                            @ended="backgroundVideoEnded($el)"
+                            @loadedmetadata="initializeBackgroundLoop($el)"
                             x-on:error="stopBackgroundVideo()"
                         ></video>
                     </template>

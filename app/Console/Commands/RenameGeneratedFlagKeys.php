@@ -8,7 +8,8 @@ class RenameGeneratedFlagKeys extends Command {
  protected $signature='story:rename-generated-flags {--apply : Apply the renames after saving a backup}';
  protected $description='Rename UUID-based generated story flags and their structured references';
  public function handle(StoryFlags $service):int {
-  return DB::transaction(function()use($service){
+  $dry=!$this->option('apply');if($dry)DB::beginTransaction();
+  try{return DB::transaction(function()use($service){
    $changes=[];$backups=[];
    foreach(Story::query()->lockForUpdate()->get() as $story){
     $flags=$story->game_flags??[];$reserved=$flags;$map=[];
@@ -30,6 +31,6 @@ class RenameGeneratedFlagKeys extends Command {
    foreach($changes as [$model,$values])$model->update($values);
    $this->info('Updated '.count($changes).' records. Backup: '.Storage::disk('local')->path($path));
    return self::SUCCESS;
-  });
+  });}finally{if($dry)DB::rollBack();}
  }
 }

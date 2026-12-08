@@ -1,3 +1,4 @@
+import { namedId } from './named-ids.js';
 import { uploadImages } from './image-upload.js';
 import { imageCatalog } from './image-catalog.js';
 import { imageModelLabel, rememberedModel, rememberModel } from './model-preferences.js';
@@ -5,6 +6,7 @@ import { imageModelLabel, rememberedModel, rememberModel } from './model-prefere
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
 export function characterLibrary(options) {
+    const allocateId = options.allocateId || namedId;
     let saveInFlight = null;
     return {
         characters: [],
@@ -256,8 +258,8 @@ export function characterLibrary(options) {
                 this.loading = false;
             }
         },
-        makeSet(name, modifier = this.defaultModifier) {
-            return { id: crypto.randomUUID(), name, modifier, views: clone(this.presets) };
+        async makeSet(name, modifier = this.defaultModifier) {
+            return { id: await allocateId(name), name, modifier, views: clone(this.presets) };
         },
         async createCharacter() {
             if (!(await this.flush())) return;
@@ -268,7 +270,7 @@ export function characterLibrary(options) {
                 speech_voice: '',
                 description: this.defaultPrompt,
                 original: {},
-                sets: [this.makeSet('Default')],
+                sets: [await this.makeSet('Default')],
                 revision: 0,
             };
             this.setId = this.draft.sets[0].id;
@@ -308,18 +310,18 @@ export function characterLibrary(options) {
         },
         async addSet() {
             if (!this.newSetName.trim() || !this.newSetModifier.trim() || this.draft.sets.length >= 20) return;
-            const set = this.makeSet(this.newSetName.trim(), this.newSetModifier.trim());
+            const set = await this.makeSet(this.newSetName.trim(), this.newSetModifier.trim());
             this.draft.sets.push(set);
             this.setId = set.id;
             this.dirty = true;
             this.$refs.setDialog.close();
             await this.save();
         },
-        addPose() {
+        async addPose() {
             if (this.currentSet.views.length >= 96) return;
             const number = this.currentSet.views.filter((v) => v.group === 'Additional').length + 1;
             this.currentSet.views.push({
-                key: crypto.randomUUID(),
+                key: await allocateId('Additional pose ' + number),
                 label: 'Additional pose ' + number,
                 group: 'Additional',
                 prompt: 'Full-body walking pose, natural stride, hands and feet visible. Preserve this appearance set and the character identity. One character, plain light-grey background, soft even lighting, no text or collage.',

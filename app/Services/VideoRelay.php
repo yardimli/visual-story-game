@@ -40,7 +40,7 @@ class VideoRelay
                             $client->attach('references['.$index.']', $stream, basename($path));
                         }
                         $response = $client->post($url, ['job_id' => $job->id, 'metadata' => json_encode($job->only(['name', 'prompt', 'engine', 'engine_version', 'parameters', 'seed']) + ['reference_count' => count($job->reference_paths ?? [])])])->throw()->json();
-                        validator($response, ['id' => 'required|uuid'])->validate();
+                        validator($response, ['id' => 'required|game_id'])->validate();
                         $job->update(['remote_id' => $response['id']]);
                     } finally {
                         foreach ($streams as $stream) {

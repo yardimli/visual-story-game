@@ -59,7 +59,7 @@ class GenerateSceneImage implements ShouldQueue {
     $extensions=['image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp'];
     if(!$info || !isset($extensions[$info['mime']])) throw new \RuntimeException('Unsupported or invalid image.');
     $dimensions[]=['width'=>$info[0],'height'=>$info[1]];
-    $path=$directory.'/'.Str::uuid().'.'.$extensions[$info['mime']];
+    $path=\App\Services\NamedIds::path($directory,$job->name,$extensions[$info['mime']]);
     $failure='The image was rendered but could not be saved locally. Billing needs reconciliation; no automatic retry was made.';
     if(!Storage::disk('local')->put($path,$bytes)) throw new \RuntimeException('Storage failed.');
     $paths[]=$path;$records[]=['custom_name'=>$assetName?($index===0?$assetName:$assetName.' '.($index+1)):null,'story_id'=>$job->story_id,'name'=>$job->name.' · render '.$job->id.'-'.($index+1),'path'=>$path,'mime'=>$info['mime'],'bytes'=>strlen($bytes),'role'=>$job->category==='characters'?'character':($job->kind==='object'?'object':'scene')];

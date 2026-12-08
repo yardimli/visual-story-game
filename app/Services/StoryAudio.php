@@ -36,7 +36,7 @@ class StoryAudio {
    $rate=null;$size=null;for($i=12;$i+8<=strlen($bytes);){$chunk=substr($bytes,$i,4);$length=unpack('V',substr($bytes,$i+4,4))[1];if($i+8+$length>strlen($bytes))break;if($chunk==='fmt '&&$length>=16)$rate=unpack('V',substr($bytes,$i+16,4))[1];if($chunk==='data')$size=$length;$i+=8+$length+($length%2);}
    if($rate>0 && $size!==null)$attributes['duration']=$size/$rate;
   }
-  $path='stories/'.$story->id.'/audio/'.Str::uuid();
+  $path=\App\Services\NamedIds::path('stories/'.$story->id.'/audio',$attributes['name']??null,'',$story);
   if(!Storage::disk('local')->put($path,$bytes))throw new \RuntimeException('Could not save audio.');
   try{return StorySound::create($attributes+['story_id'=>$story->id,'path'=>$path,'mime'=>$mime]);}catch(\Throwable $e){Storage::disk('local')->delete($path);throw $e;}
  }

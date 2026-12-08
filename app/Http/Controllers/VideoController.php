@@ -64,7 +64,7 @@ class VideoController extends Controller
     public function statuses(Request $request, Story $story)
     {
         $this->owner($request, $story);
-        $data=$request->validate(['ids'=>'required|array|min:1|max:50','ids.*'=>'required|uuid|distinct']);
+        $data=$request->validate(['ids'=>'required|array|min:1|max:50','ids.*'=>'required|game_id|distinct']);
         $jobs=VideoGeneration::where('story_id',$story->id)->whereIn('id',$data['ids'])
             ->get(['id','story_id','status','progress','error','sync_error','queued_at','started_at','heartbeat_at','completed_at']);
         return response()->json([

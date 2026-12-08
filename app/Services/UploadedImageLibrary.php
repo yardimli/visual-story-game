@@ -19,7 +19,7 @@ class UploadedImageLibrary
             }
             return ImageGeneration::create([
                 'story_id'=>$story->id, 'user_id'=>$story->user_id, 'story_page_id'=>$page->id,
-                'visual_id'=>(string) Str::uuid(), 'request_key'=>(string) Str::uuid(),
+                'visual_id'=>\App\Services\NamedIds::next($asset->name,$story), 'request_key'=>(string) Str::uuid(),
                 'name'=>mb_substr($asset->custom_name ?? $asset->name, 0, 160),
                 'kind'=>$asset->role === 'object' ? 'object' : 'scene',
                 'category'=>$asset->role === 'character' ? 'characters' : ($asset->role === 'object' ? 'inventory' : 'scene'),

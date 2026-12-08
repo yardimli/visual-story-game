@@ -65,7 +65,8 @@ class VideoGenerationTest extends TestCase
     {
         parent::setUp();
         Storage::fake('local');
-        config(['video.mode' => 'hub']);
+        // Deterministic named IDs must not inherit unique-job locks from earlier test databases.
+        config(['video.mode' => 'hub', 'cache.stores.file.driver' => 'array']);
         $user = User::factory()->create();
         $this->actingAs($user);
         $this->story = Story::create(['user_id' => $user->id, 'title' => 'Video test', 'premise' => 'Test']);
@@ -509,7 +510,8 @@ class VideoGenerationTest extends TestCase
         $this->assertSame($remoteId, $job->fresh()->remote_id);
         $this->assertNull($job->fresh()->sync_error);
         $this->assertSame([true, true], $importIds);
-        config(['video.mode' => 'hub']);
+        // Deterministic named IDs must not inherit unique-job locks from earlier test databases.
+        config(['video.mode' => 'hub', 'cache.stores.file.driver' => 'array']);
         app(VideoRelay::class)->sync($job);
         Http::assertSentCount(3);
     }

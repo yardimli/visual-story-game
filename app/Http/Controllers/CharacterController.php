@@ -36,7 +36,7 @@ class CharacterController extends Controller
     public function render(Request $request, Story $story, StoryCharacter $character)
     {
         $this->owner($request,$story,$character);
-        $data=$request->validate(['revision'=>'required|integer','page_id'=>['required','integer',Rule::exists('story_pages','id')->where('story_id',$story->id)],'set_id'=>'nullable|string|max:80','view_key'=>'required|string|max:80','model'=>'required|string|max:200','settings'=>'present|array','request_key'=>'required|uuid']);
+        $data=$request->validate(['revision'=>'required|integer','page_id'=>['required','integer',Rule::exists('story_pages','id')->where('story_id',$story->id)],'set_id'=>'nullable|string|max:80','view_key'=>'required|string|max:80','model'=>'required|string|max:200','settings'=>'present|array','request_key'=>'required|game_id']);
         return DB::transaction(function()use($request,$story,$character,$data){
             $record=StoryCharacter::whereKey($character->id)->lockForUpdate()->firstOrFail();
             abort_if($record->revision!==$data['revision'],409,'This character changed. Reload before rendering.');
@@ -100,7 +100,7 @@ class CharacterController extends Controller
             $image = $drafts->save($story, $page, ['name' => mb_substr($record->name.' · '.$data['label'], 0, 160), 'model' => $story->image_model ?? '', 'prompt' => 'Create a character reference view of '.$record->name.'. View: '.($data['prompt']??$data['label']).($sets!==null?'. Appearance set: '.$sets[$setIndex]['modifier']:'').'. Appearance: '.$record->description.'. Use a simple neutral background and preserve the identity in the supplied reference views. Show only this character with clearly readable features. Story visual direction: '.$story->style, 'references' => $references]);
             $image->update(['category' => 'characters']);
             if($sets!==null){
-                if($viewIndex===false){$sets[$setIndex]['views'][]=['key'=>'additional_'.Str::uuid(),'label'=>$data['label'],'group'=>'Additional','prompt'=>$data['prompt']??$data['label']];$viewIndex=count($sets[$setIndex]['views'])-1;}
+                if($viewIndex===false){$sets[$setIndex]['views'][]=['key'=>\App\Services\NamedIds::next($data['label'],$story),'label'=>$data['label'],'group'=>'Additional','prompt'=>$data['prompt']??$data['label']];$viewIndex=count($sets[$setIndex]['views'])-1;}
                 $sets[$setIndex]['views'][$viewIndex]['image_id']=$image->id;
                 unset($sets[$setIndex]['views'][$viewIndex]['asset_id']);
                 if(isset($data['prompt']))$sets[$setIndex]['views'][$viewIndex]['prompt']=$data['prompt'];

@@ -127,7 +127,7 @@ class CompanionEditorActions
         if ($data['operation'] === 'scene.save') {
             $input = validator($data['input'], ['document'=>'required|array'])->validate();
             // The manual controller cleans links to removed scenes before full validation.
-            validator($input['document'], ['visuals'=>'present|array|max:100','visuals.*.id'=>'required|uuid|distinct','visuals.*.hotspots'=>'present|array|max:100'])->validate();
+            validator($input['document'], ['visuals'=>'present|array|max:100','visuals.*.id'=>'required|game_id|distinct','visuals.*.hotspots'=>'present|array|max:100'])->validate();
         }
         if ($data['operation'] === 'inventory.save') {
             $input = validator($data['input'], ['items'=>'present|array|max:100'])->validate();

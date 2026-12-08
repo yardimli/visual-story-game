@@ -49,9 +49,9 @@
                                 aria-label="Flag key"
                                 x-model="flag.key"
                                 maxlength="64"
-                                pattern="[a-z][a-z0-9_]*"
+                                pattern="[a-z0-9][a-z0-9_\-]*"
                                 @change="changed()"
-                                placeholder="stone_opened"
+                                placeholder="stone_opened-001"
                             ></td>
                         <td class="text-center"><input
                                 type="checkbox"

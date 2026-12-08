@@ -1,3 +1,4 @@
+import { namedId } from './named-ids.js';
 import { audioTooltip } from './game-audio.js';
 import { generationStatuses } from './generation-poll.js';
 import { notify } from './toasts.js';
@@ -141,7 +142,7 @@ export function storyAudio(url) {
         },
         async addCategory() {
             if (!this.newCategory.trim()) return;
-            const categories = { ...this.categories, ['custom_' + crypto.randomUUID()]: this.newCategory.trim() };
+            const categories = { ...this.categories, [await namedId(this.newCategory)]: this.newCategory.trim() };
             if (await this.saveCategories(categories)) this.newCategory = '';
         },
         async categorize(sound, category) {
@@ -260,11 +261,11 @@ export function storyAudio(url) {
             }
             this.statusPolling = true;
             try {
-                const result = await generationStatuses(this.jobs, path => this.request(path));
+                const result = await generationStatuses(this.jobs, (path) => this.request(path));
                 if (this.destroyed) return;
                 this.jobs = result.jobs;
                 if (result.finished) await this.load();
-                else if (this.jobs.some(job => ['queued','submitting','running'].includes(job.status)))
+                else if (this.jobs.some((job) => ['queued', 'submitting', 'running'].includes(job.status)))
                     this.timer = setTimeout(() => this.pollStatuses(), 5000);
             } catch (error) {
                 this.error = error.message;

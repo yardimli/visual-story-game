@@ -1,3 +1,4 @@
+import { namedId } from './named-ids.js';
 import { notify } from './toasts';
 export function storyFlags(url) {
     return {
@@ -113,10 +114,10 @@ export function storyFlags(url) {
                 this.deleteBusy = false;
             }
         },
-        add() {
+        async add() {
             let n = 1;
-            while (this.flags.some((f) => f.key === 'flag_' + n)) n++;
-            this.flags.push({ key: 'flag_' + n, label: 'New flag ' + n, initial: false });
+            while (this.flags.some((f) => f.key === 'flag_' + n || f.label === 'New flag ' + n)) n++;
+            this.flags.push({ key: await namedId('New flag ' + n), label: 'New flag ' + n, initial: false });
             this.changed();
             clearTimeout(this.highlightTimer);
             this.highlightedFlag = this.flags.length - 1;

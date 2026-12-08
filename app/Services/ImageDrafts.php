@@ -21,6 +21,6 @@ class ImageDrafts {
   if($draft && $draft->status!=='draft')throw ValidationException::withMessages(['image'=>'This image is already submitted. Create a new image instead.']);
   $values=['name'=>$data['name']??'Untitled image','payload'=>array_merge(['prompt'=>$data['prompt'],'model'=>$data['model']??'','_video_prompt'=>$data['video_prompt']??''],$data['settings']??[]),'references'=>array_map(fn($id)=>['id'=>$id],$data['references']??[])];
   if($draft){$draft->update($values);return $draft;}
-  return ImageGeneration::create($values+['user_id'=>$story->user_id,'story_id'=>$story->id,'story_page_id'=>$page->id,'visual_id'=>(string)Str::uuid(),'kind'=>'scene','request_key'=>(string)Str::uuid(),'status'=>'draft','pricing'=>[]]);
+  return ImageGeneration::create($values+['user_id'=>$story->user_id,'story_id'=>$story->id,'story_page_id'=>$page->id,'visual_id'=>\App\Services\NamedIds::next($data['name']??null,$story),'kind'=>'scene','request_key'=>(string)Str::uuid(),'status'=>'draft','pricing'=>[]]);
  }
 }

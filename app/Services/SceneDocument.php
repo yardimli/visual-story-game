@@ -12,14 +12,17 @@ class SceneDocument {
    $stateRules[$path.'.sound_volume']='sometimes|numeric|min:0|max:1';
   }
   $stateRules['visuals.*.intro_video_repeat']='sometimes|boolean';
-  $stateRules['visuals.*.hotspots.*.action_video_id']=['sometimes','nullable','uuid',\Illuminate\Validation\Rule::exists('video_generations','id')->where('story_id',$story->id)->where('status','completed')];
+  $stateRules['visuals.*.hotspots.*.action_video_id']=['sometimes','nullable','game_id',\Illuminate\Validation\Rule::exists('video_generations','id')->where('story_id',$story->id)->where('status','completed')];
   $stateRules['visuals.*.hotspots.*.action_video_pause_music']='sometimes|boolean';
   $stateRules['visuals.*.intro_video_muted']='sometimes|boolean';
   $stateRules['visuals.*.intro_video_pause_music']='sometimes|boolean';
-  $stateRules['visuals.*.intro_video_id']=['sometimes','nullable','uuid',\Illuminate\Validation\Rule::exists('video_generations','id')->where('story_id',$story->id)->where('status','completed')];
+  $stateRules['visuals.*.intro_video_id']=['sometimes','nullable','game_id',\Illuminate\Validation\Rule::exists('video_generations','id')->where('story_id',$story->id)->where('status','completed')];
   $stateRules['visuals.*.background_video_id']=$stateRules['visuals.*.intro_video_id'];
   $stateRules['visuals.*.background_video_enabled']='sometimes|boolean';
   $stateRules['visuals.*.background_video_muted']='sometimes|boolean';
+  $stateRules['visuals.*.dialog_delay_ms']='sometimes|integer|min:0|max:60000';
+  $stateRules['visuals.*.background_video_start']='sometimes|numeric|min:0|max:86400';
+  $stateRules['visuals.*.background_video_end']='sometimes|nullable|numeric|gt:visuals.*.background_video_start|max:86400';
   $stateRules['visuals.*.background_video_loops']='sometimes|integer|min:1|max:99';
   $stateRules['visuals.*.music_mode']='sometimes|in:keep,replace,stop';
   $stateRules['visuals.*.music_id']=['sometimes','nullable','integer',\Illuminate\Validation\Rule::exists('story_sounds','id')->where('story_id',$story->id)];
@@ -30,13 +33,13 @@ class SceneDocument {
    foreach(['x','y','width','height'] as $axis)$stateRules[$path.'.'.$axis]='required_with:'.$path.'|numeric|min:'.(in_array($axis,['width','height'])?'0.005':'0').'|max:1';
   }
   $v=Validator::make($document,$stateRules+[
-   'visuals'=>'present|array|max:100', 'visuals.*'=>'array:background_video_id,background_video_enabled,background_video_muted,background_video_loops,auto_advance,scene_type,dialog_frames,dialog_layout,id,name,kind,intro_video_id,intro_video_repeat,intro_video_pause_music,intro_video_muted,music_mode,music_id,music_loop,action_sound_id,sound_id,sound_volume,sound_loop,asset_id,prompt,video_prompt,hotspots,actions,description,description_position,description_width,skip_rules,dialog_background,dialog_border,dialog_footer',
-   'visuals.*.id'=>'required|uuid|distinct','visuals.*.name'=>'required|string|max:160','visuals.*.kind'=>'required|in:scene,object',
+   'visuals'=>'present|array|max:100', 'visuals.*'=>'array:dialog_delay_ms,background_video_start,background_video_end,background_video_id,background_video_enabled,background_video_muted,background_video_loops,auto_advance,scene_type,dialog_frames,dialog_layout,id,name,kind,intro_video_id,intro_video_repeat,intro_video_pause_music,intro_video_muted,music_mode,music_id,music_loop,action_sound_id,sound_id,sound_volume,sound_loop,asset_id,prompt,video_prompt,hotspots,actions,description,description_position,description_width,skip_rules,dialog_background,dialog_border,dialog_footer',
+   'visuals.*.id'=>'required|game_id|distinct','visuals.*.name'=>'required|string|max:160','visuals.*.kind'=>'required|in:scene,object',
    'visuals.*.auto_advance'=>'sometimes|array:enabled,delay_seconds,target_page_id,target_scene_id',
    'visuals.*.auto_advance.enabled'=>'required_with:visuals.*.auto_advance|boolean',
    'visuals.*.auto_advance.delay_seconds'=>'sometimes|numeric|min:0|max:3600',
    'visuals.*.auto_advance.target_page_id'=>'nullable|integer',
-   'visuals.*.auto_advance.target_scene_id'=>'nullable|uuid',
+   'visuals.*.auto_advance.target_scene_id'=>'nullable|game_id',
    'visuals.*.scene_type'=>'sometimes|in:normal,dialog',
    'visuals.*.dialog_layout'=>'sometimes|array:name_format,name_position,portrait_position,characters',
    'visuals.*.dialog_layout.name_format'=>'sometimes|in:name,full_name',
@@ -44,21 +47,21 @@ class SceneDocument {
    'visuals.*.dialog_layout.portrait_position'=>'sometimes|in:left,right,none,characters',
    'visuals.*.dialog_layout.characters'=>'sometimes|array|max:200',
    'visuals.*.dialog_layout.characters.*'=>'array:character_id,position',
-   'visuals.*.dialog_layout.characters.*.character_id'=>['required','uuid',\Illuminate\Validation\Rule::exists('story_characters','id')->where('story_id',$story->id)],
+   'visuals.*.dialog_layout.characters.*.character_id'=>['required','game_id',\Illuminate\Validation\Rule::exists('story_characters','id')->where('story_id',$story->id)],
    'visuals.*.dialog_layout.characters.*.position'=>'required|in:left,right,none',
    'visuals.*.dialog_frames'=>'sometimes|array|max:200',
    'visuals.*.dialog_frames.*'=>'array:id,character_id,asset_id,text,sound_id,scene_people',
-   'visuals.*.hotspots.*.character_id'=>['sometimes','nullable','uuid',\Illuminate\Validation\Rule::exists('story_characters','id')->where('story_id',$story->id)],
+   'visuals.*.hotspots.*.character_id'=>['sometimes','nullable','game_id',\Illuminate\Validation\Rule::exists('story_characters','id')->where('story_id',$story->id)],
    'visuals.*.dialog_frames.*.scene_people'=>'sometimes|array|max:100',
    'visuals.*.dialog_frames.*.scene_people.*'=>'array:area_id,asset_id,x,y,width,height',
-   'visuals.*.dialog_frames.*.scene_people.*.area_id'=>'required|uuid',
+   'visuals.*.dialog_frames.*.scene_people.*.area_id'=>'required|game_id',
    'visuals.*.dialog_frames.*.scene_people.*.asset_id'=>['nullable','integer',\Illuminate\Validation\Rule::exists('assets','id')->where('story_id',$story->id)->where(fn($query)=>$query->where('mime','like','image/%'))],
    'visuals.*.dialog_frames.*.scene_people.*.x'=>'required|numeric|min:0|max:1',
    'visuals.*.dialog_frames.*.scene_people.*.y'=>'required|numeric|min:0|max:1',
    'visuals.*.dialog_frames.*.scene_people.*.width'=>'required|numeric|min:0.005|max:1',
    'visuals.*.dialog_frames.*.scene_people.*.height'=>'required|numeric|min:0.005|max:1',
-   'visuals.*.dialog_frames.*.id'=>'required|uuid',
-   'visuals.*.dialog_frames.*.character_id'=>['nullable','uuid',\Illuminate\Validation\Rule::exists('story_characters','id')->where('story_id',$story->id)],
+   'visuals.*.dialog_frames.*.id'=>'required|game_id',
+   'visuals.*.dialog_frames.*.character_id'=>['nullable','game_id',\Illuminate\Validation\Rule::exists('story_characters','id')->where('story_id',$story->id)],
    'visuals.*.dialog_frames.*.asset_id'=>['nullable','integer',\Illuminate\Validation\Rule::exists('assets','id')->where('story_id',$story->id)->where(fn($query)=>$query->where(fn($query)=>$query->where('mime','like','image/%')))],
    'visuals.*.dialog_frames.*.text'=>'nullable|string|max:5000',
    'visuals.*.dialog_frames.*.sound_id'=>['nullable','integer',\Illuminate\Validation\Rule::exists('story_sounds','id')->where('story_id',$story->id)],
@@ -71,10 +74,10 @@ class SceneDocument {
    'visuals.*.hotspots.*.auto_state.sticky'=>'sometimes|boolean',
    'visuals.*.hotspots.*.auto_state.placements'=>'sometimes|array|max:100',
    'visuals.*.hotspots.*.auto_state.placements.*'=>'array:area_id,object_id',
-   'visuals.*.hotspots.*.auto_state.placements.*.area_id'=>'required|uuid',
-   'visuals.*.hotspots.*.auto_state.placements.*.object_id'=>'required|uuid',
-   'visuals.*.hotspots.*.auto_state.original_target'=>'nullable|uuid',
-   'visuals.*.hotspots.*.auto_state.changed_target'=>'nullable|uuid',
+   'visuals.*.hotspots.*.auto_state.placements.*.area_id'=>'required|game_id',
+   'visuals.*.hotspots.*.auto_state.placements.*.object_id'=>'required|game_id',
+   'visuals.*.hotspots.*.auto_state.original_target'=>'nullable|game_id',
+   'visuals.*.hotspots.*.auto_state.changed_target'=>'nullable|game_id',
    'visuals.*.hotspots.*.changed_unavailable_text'=>'sometimes|nullable|string|max:3000',
    'visuals.*.hotspots.*.click_behavior'=>'sometimes|in:text,direct',
    'visuals.*.hotspots.*.action_preset'=>'sometimes|in:take,open,close,look,enter,search,read,talk,continue,back,press,open_close,pull_push,turn_on_off,insert_remove,custom_single,custom_dual',
@@ -87,17 +90,17 @@ class SceneDocument {
    'visuals.*.hotspots.*.show_hover_text'=>'sometimes|boolean',
    'visuals.*.skip_rules'=>'sometimes|array|max:50',
    'visuals.*.skip_rules.*'=>'array:id,object_ids,flag_conditions,target_page_id,target_scene_id',
-   'visuals.*.skip_rules.*.id'=>'required|uuid',
+   'visuals.*.skip_rules.*.id'=>'required|game_id',
    'visuals.*.skip_rules.*.object_ids'=>'present|array|max:100',
-   'visuals.*.skip_rules.*.object_ids.*'=>'required|uuid',
+   'visuals.*.skip_rules.*.object_ids.*'=>'required|game_id',
    'visuals.*.skip_rules.*.target_page_id'=>'nullable|integer',
-   'visuals.*.skip_rules.*.target_scene_id'=>'nullable|uuid',
+   'visuals.*.skip_rules.*.target_scene_id'=>'nullable|game_id',
    'visuals.*.actions.*.flag_effects'=>'sometimes|array|max:100',
    'visuals.*.actions.*.flag_effects.*'=>'array:key,value',
    'visuals.*.actions.*.flag_effects.*.key'=>['required',\Illuminate\Validation\Rule::in(array_column($story->game_flags??[],'key'))],
    'visuals.*.actions.*.flag_effects.*.value'=>'required|boolean',
-   'visuals.*.actions'=>'sometimes|array|max:50','visuals.*.actions.*'=>'array:id,label,target_id,flag_effects','visuals.*.actions.*.id'=>'required|uuid','visuals.*.actions.*.label'=>'required|string|max:160','visuals.*.actions.*.target_id'=>'nullable|uuid',
-   'visuals.*.hotspots.*.is_container'=>'sometimes|boolean','visuals.*.hotspots.*.container_parent_id'=>'sometimes|uuid','visuals.*.hotspots.*.container_plan_id'=>'sometimes|integer',
+   'visuals.*.actions'=>'sometimes|array|max:50','visuals.*.actions.*'=>'array:id,label,target_id,flag_effects','visuals.*.actions.*.id'=>'required|game_id','visuals.*.actions.*.label'=>'required|string|max:160','visuals.*.actions.*.target_id'=>'nullable|game_id',
+   'visuals.*.hotspots.*.is_container'=>'sometimes|boolean','visuals.*.hotspots.*.container_parent_id'=>'sometimes|game_id','visuals.*.hotspots.*.container_plan_id'=>'sometimes|integer',
    'visuals.*.hotspots.*'=>'array:character_id,action_video_id,action_video_pause_music,changed_unavailable_text,click_behavior,action_preset,action_label,changed_action_label,restart_game,auto_state,visible_when,disabled_when,move_after_examine,is_container,container_parent_id,container_plan_id,container_bounds,id,label,action_sound_id,sound_id,sound_volume,description,x,y,width,height,cursor,action_cursor,initial_empty,placement_enabled,collectible_flag,action,target_id,object_id,state_prompt,state_description,state_description_immediate,state_asset_id,state_flag,overlay,image_size,image_bounds,overlay_bounds,default_bounds,default_overlay_bounds,overlay_asset_id,overlay_alignment,overlay_always,animate_hover_text,show_hover_text,interaction_text,fallback_text,inventory_rules,choices,description_position,target_page_id,target_scene_id,availability_enabled,flag_conditions,required_items,unavailable_text,flag_effects',
    'visuals.*.hotspots.*.initial_empty'=>'sometimes|boolean',
    'visuals.*.hotspots.*.placement_enabled'=>'sometimes|boolean',
@@ -106,7 +109,7 @@ class SceneDocument {
    'visuals.*.hotspots.*.cursor'=>'sometimes|in:auto,pointer,grab,help,alias,crosshair,zoom-in,not-allowed,default',
    'visuals.*.hotspots.*.availability_enabled'=>'sometimes|boolean',
    'visuals.*.hotspots.*.required_items'=>'sometimes|array|max:100',
-   'visuals.*.hotspots.*.required_items.*'=>'required|uuid',
+   'visuals.*.hotspots.*.required_items.*'=>'required|game_id',
    'visuals.*.hotspots.*.unavailable_text'=>'sometimes|nullable|string|max:3000',
    'visuals.*.hotspots.*.state_description_immediate'=>'sometimes|boolean',
    'visuals.*.hotspots.*.state_description'=>'sometimes|nullable|string|max:3000',
@@ -121,26 +124,26 @@ class SceneDocument {
    'visuals.*.hotspots.*.overlay_asset_id'=>'sometimes|nullable|integer',
    'visuals.*.hotspots.*.image_size'=>'sometimes|numeric|min:1|max:500',
    'visuals.*.hotspots.*.overlay_alignment'=>'sometimes|in:top,middle,bottom',
-   'visuals.*.hotspots.*.id'=>'required|uuid','visuals.*.hotspots.*.label'=>'required|string|max:160','visuals.*.hotspots.*.description'=>'nullable|string|max:3000',
+   'visuals.*.hotspots.*.id'=>'required|game_id','visuals.*.hotspots.*.label'=>'required|string|max:160','visuals.*.hotspots.*.description'=>'nullable|string|max:3000',
    'visuals.*.hotspots.*.x'=>'required|numeric|min:0|max:1','visuals.*.hotspots.*.y'=>'required|numeric|min:0|max:1',
    'visuals.*.hotspots.*.width'=>'required|numeric|min:0.005|max:1','visuals.*.hotspots.*.height'=>'required|numeric|min:0.005|max:1',
    'visuals.*.hotspots.*.action'=>'required|in:examine,inspect,transition,pickup,pickup_v2,state_v2,inventory,choices,next_page,page,complete',
    'visuals.*.hotspots.*.interaction_text'=>'sometimes|nullable|string|max:3000','visuals.*.hotspots.*.fallback_text'=>'sometimes|nullable|string|max:3000',
    'visuals.*.hotspots.*.inventory_rules'=>'sometimes|array|max:100',
    'visuals.*.hotspots.*.inventory_rules.*'=>'array:object_id,response,target_id,consume,description_position,flag_effects,flag_conditions,allowed',
-   'visuals.*.hotspots.*.inventory_rules.*.object_id'=>'nullable|uuid',
+   'visuals.*.hotspots.*.inventory_rules.*.object_id'=>'nullable|game_id',
    'visuals.*.hotspots.*.inventory_rules.*.response'=>'nullable|string|max:3000',
-   'visuals.*.hotspots.*.inventory_rules.*.target_id'=>'nullable|uuid',
+   'visuals.*.hotspots.*.inventory_rules.*.target_id'=>'nullable|game_id',
    'visuals.*.hotspots.*.inventory_rules.*.allowed'=>'sometimes|boolean',
    'visuals.*.hotspots.*.inventory_rules.*.consume'=>'sometimes|boolean',
    'visuals.*.hotspots.*.choices'=>'sometimes|array|max:20',
    'visuals.*.hotspots.*.choices.*'=>'array:label,response,target_id,description_position,flag_effects',
    'visuals.*.hotspots.*.choices.*.label'=>'required|string|max:160',
    'visuals.*.hotspots.*.choices.*.response'=>'nullable|string|max:3000',
-   'visuals.*.hotspots.*.choices.*.target_id'=>'nullable|uuid',
-   'visuals.*.hotspots.*.target_scene_id'=>'sometimes|nullable|uuid',
+   'visuals.*.hotspots.*.choices.*.target_id'=>'nullable|game_id',
+   'visuals.*.hotspots.*.target_scene_id'=>'sometimes|nullable|game_id',
    'visuals.*.hotspots.*.target_page_id'=>'sometimes|nullable|integer',
-   'visuals.*.hotspots.*.target_id'=>'nullable|uuid','visuals.*.hotspots.*.object_id'=>'nullable|uuid','visuals.*.hotspots.*.overlay'=>'required|boolean',
+   'visuals.*.hotspots.*.target_id'=>'nullable|game_id','visuals.*.hotspots.*.object_id'=>'nullable|game_id','visuals.*.hotspots.*.overlay'=>'required|boolean',
    'visuals.*.description_position'=>'sometimes|in:top,bottom,top_left,top_right,bottom_left,bottom_right',
    'visuals.*.description_width'=>'sometimes|integer|in:100,90,80,70,60,50,40',
    'visuals.*.hotspots.*.description_position'=>'sometimes|in:top,bottom,area_top,area_bottom',

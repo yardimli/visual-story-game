@@ -86,7 +86,7 @@ class DialogAuthoringTest extends TestCase {
   $proposal['_review']=app(CompanionChanges::class)->prepare($s,$proposal);
   $message=$s->messages()->create(['role'=>'assistant','content'=>'Proposed scene','proposal'=>$proposal]);
   $this->postJson(route('companion.changes',[$s,$message]),['selected'=>[0]])->assertOk();
-  $saved=$p->fresh()->visual_document['visuals'][1];$this->assertTrue(Str::isUuid($saved['id']));$this->assertTrue(Str::isUuid($saved['dialog_frames'][0]['id']));
+  $saved=$p->fresh()->visual_document['visuals'][1];$this->assertTrue(\App\Services\NamedIds::valid($saved['id']));$this->assertTrue(\App\Services\NamedIds::valid($saved['dialog_frames'][0]['id']));
  }
  public function test_invalid_speakers_and_cross_scene_changes_are_rejected():void {
   [$s,$p,$scene,$c]=$this->project();

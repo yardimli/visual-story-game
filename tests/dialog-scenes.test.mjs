@@ -1,3 +1,4 @@
+let idSequence = 0;
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dialogScenes } from '../resources/js/dialog-scenes.js';
@@ -42,7 +43,7 @@ function player() {
         },
     };
 }
-test('dialog auto advances, waits for audio, and proceeds to the next scene', (t) => {
+test('dialog auto advances, waits for audio, and proceeds to the next scene', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const p = player();
     p.beginDialogScene();
@@ -51,17 +52,17 @@ test('dialog auto advances, waits for audio, and proceeds to the next scene', (t
     assert.equal(p.soundPlayer.last.id, 7);
     p.narrationSpeaking = true;
     p.dialogFrameCompleted(p.dialogKey());
-    t.mock.timers.tick(350);
+    t.mock.timers.tick(750);
     assert.equal(p.dialogIndex, 0);
     p.narrationSpeaking = false;
     t.mock.timers.tick(50);
     assert.equal(p.dialogIndex, 1);
     assert.equal(p.soundPlayer.text, 'Goodbye');
     p.dialogFrameCompleted(p.dialogKey());
-    t.mock.timers.tick(350);
+    t.mock.timers.tick(750);
     assert.equal(p.destination, 'next');
 });
-test('fast forward holds current frame until a second click and stale completion cannot advance', (t) => {
+test('fast forward holds current frame until a second click and stale completion cannot advance', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const p = player();
     p.beginDialogScene();
@@ -82,7 +83,7 @@ test('fast forward holds current frame until a second click and stale completion
     t.mock.timers.tick(1000);
     assert.equal(p.dialogIndex, -1);
 });
-test('empty dialog waits for transition then moves to next page', (t) => {
+test('empty dialog waits for transition then moves to next page', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const p = player();
     p.document.visuals = [p.displayed];
@@ -94,18 +95,18 @@ test('empty dialog waits for transition then moves to next page', (t) => {
     t.mock.timers.tick(50);
     assert.equal(p.destination, 'page');
 });
-test('dialog editor creates normal navigable scene with ordered frames and prevents drawing', () => {
-    const editor = sceneEditor({});
+test('dialog editor creates normal navigable scene with ordered frames and prevents drawing', async () => {
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.document = { visuals: [] };
     editor.choose = function (id) {
         this.selected = id;
     };
     editor.changed = () => {};
-    editor.add('dialog', 'Talk');
+    await editor.add('dialog', 'Talk');
     assert.equal(editor.visual.kind, 'scene');
     assert.equal(editor.visual.scene_type, 'dialog');
-    editor.addDialogFrame();
-    editor.addDialogFrame();
+    await editor.addDialogFrame();
+    await editor.addDialogFrame();
     const ids = editor.visual.dialog_frames.map((f) => f.id);
     editor.moveDialogFrame(1, -1);
     assert.deepEqual(
@@ -116,7 +117,7 @@ test('dialog editor creates normal navigable scene with ordered frames and preve
     assert.equal(editor.drawing, false);
 });
 
-test('speaker names and portrait placement retain defaults and honor scene settings', () => {
+test('speaker names and portrait placement retain defaults and honor scene settings', async () => {
     const p = player();
     p.dialogIndex = 0;
     p.characters[0].full_name = 'Mira Dawn';
@@ -140,14 +141,14 @@ test('speaker names and portrait placement retain defaults and honor scene setti
     assert.equal(p.dialogPortraitPosition(), 'left');
 });
 
-test('portrait settings list only scene participants and newly added people default left', () => {
-    const editor = sceneEditor({});
+test('portrait settings list only scene participants and newly added people default left', async () => {
+    const editor = sceneEditor({ allocateId: async text => `${text || "item"}-${++idSequence}`,});
     editor.document = { visuals: [] };
     editor.choose = function (id) {
         this.selected = id;
     };
     editor.changed = () => {};
-    editor.add('dialog', 'Talk');
+    await editor.add('dialog', 'Talk');
     editor.characters = [
         { id: 'mira', name: 'Mira' },
         { id: 'ren', name: 'Ren' },
@@ -173,4 +174,37 @@ test('portrait settings list only scene participants and newly added people defa
         editor.dialogParticipants().map((c) => c.id),
         ['ren'],
     );
+});
+
+
+test('dialog delay defaults to 750ms and starts after narration finishes', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const p = player();
+    p.beginDialogScene();
+    p.narrationSpeaking = true;
+    p.dialogFrameCompleted(p.dialogKey());
+    t.mock.timers.tick(1000);
+    assert.equal(p.dialogIndex, 0);
+    p.narrationSpeaking = false;
+    t.mock.timers.tick(50);
+    t.mock.timers.tick(749);
+    assert.equal(p.dialogIndex, 0);
+    t.mock.timers.tick(1);
+    assert.equal(p.dialogIndex, 1);
+});
+
+test('custom dialog delay is respected and holding cancels advancement', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const p = player();
+    p.displayed.dialog_delay_ms = 1200;
+    p.beginDialogScene();
+    p.dialogFrameCompleted(p.dialogKey());
+    t.mock.timers.tick(1199);
+    assert.equal(p.dialogIndex, 0);
+    t.mock.timers.tick(1);
+    assert.equal(p.dialogIndex, 1);
+    p.dialogFrameCompleted(p.dialogKey());
+    p.holdDialogFrame();
+    t.mock.timers.tick(2000);
+    assert.equal(p.dialogIndex, 1);
 });

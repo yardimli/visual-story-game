@@ -53,6 +53,27 @@ class DialogSceneTest extends TestCase {
   $this->get(route('stories.play',[$s,'page'=>$p->id]))->assertOk()->assertViewHas('game',fn($game)=>$game['pages'][0]['visuals'][0]['intro_video_muted']===true);
  }
 
+ public function test_dialog_delay_is_saved_and_validated():void {
+  [$s,$p,$c,$a,$doc]=$this->setupDialog();
+  $doc['visuals'][0]['dialog_delay_ms']=1200;
+  $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertOk();
+  $this->assertSame(1200,$p->fresh()->visual_document['visuals'][0]['dialog_delay_ms']);
+  foreach([-1,1.5,60001] as $delay){
+   $doc['visuals'][0]['dialog_delay_ms']=$delay;
+   $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertUnprocessable();
+  }
+ }
+ public function test_background_loop_range_persists_and_rejects_reversed_times():void {
+  [$s,$p,$c,$a,$doc]=$this->setupDialog();
+  $doc['visuals'][0]['background_video_start']=0.5;
+  $doc['visuals'][0]['background_video_end']=5.125;
+  $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertOk();
+  $this->assertEquals(5.125,$p->fresh()->visual_document['visuals'][0]['background_video_end']);
+  $doc['visuals'][0]['background_video_end']=0.25;
+  $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertUnprocessable();
+  $doc['visuals'][0]['background_video_end']=null;
+  $this->putJson(route('visuals.update',[$s,$p]),['revision'=>$p->fresh()->visual_revision,'document'=>$doc])->assertOk();
+ }
  public function test_background_video_settings_validate_and_reach_player():void {
   [$s,$p,$c,$a,$doc]=$this->setupDialog();
   $doc['visuals'][0]['background_video_enabled']=true;$doc['visuals'][0]['background_video_muted']=true;$doc['visuals'][0]['background_video_loops']=3;

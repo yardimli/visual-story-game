@@ -104,7 +104,7 @@ class SceneStateImages
         if ($name === null) {
             return ['preview' => 'data:image/png;base64,'.base64_encode($bytes), 'name' => Str::limit($scene['name'].' — scene image', 150, ''), 'description' => $description];
         }
-        $path = 'stories/'.$story->id.'/state-images/'.Str::uuid().'.png';
+        $path = \App\Services\NamedIds::path('stories/'.$story->id.'/state-images',$name,'png',$story);
         Storage::disk('local')->put($path, $bytes);
         try {
             $job = DB::transaction(function () use ($story, $page, $scene, $name, $metadata, $path, $bytes) {

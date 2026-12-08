@@ -101,7 +101,7 @@ class CompanionChangesTest extends TestCase {
   $this->postJson(route('companion.changes',[$s,$m]),['selected'=>[0]])->assertOk();
   $this->assertSame(['Porch','Back at the house','Hall'],$s->pages()->pluck('title')->all());
   $new=$s->pages()->where('position',2)->first();$this->assertSame('next_page',$new->visual_document['visuals'][0]['hotspots'][0]['action']);
-  $this->assertTrue(Str::isUuid($new->visual_document['visuals'][0]['id']));
+  $this->assertTrue(\App\Services\NamedIds::valid($new->visual_document['visuals'][0]['id']));
   $this->assertSame(3,$s->pages()->count());$this->assertNull($p->fresh()->interaction_plan);
   $this->assertCount(2,$s->revisions()->first()->snapshot['pages']);
   $this->postJson(route('companion.changes',[$s,$m]),['selected'=>[0]])->assertUnprocessable();
