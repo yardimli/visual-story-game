@@ -1057,3 +1057,47 @@ test('Test scenes selects the current scene and falls back only when selection i
     assert.equal(player.dialogScenePeople()[0].url,'/default.png');
     assert.equal(player.dialogScenePeople()[0].style,'left:40%;top:10%;width:20%;height:50%');
  });
+
+test('scene image picker defaults to scene and filters categories independently', () => {
+    const editor=sceneEditor({});
+    editor.document={visuals:[{id:'scene',kind:'scene',hotspots:[]}]};editor.selected='scene';
+    editor.$refs={visualImagePicker:{showModal(){}}};
+    editor.assets=[{id:1},{id:2},{id:3,archived:true},{id:4,role:'extraction_reference'}];
+    editor.jobs=[{asset_ids:[1],category:'scene'},{asset_ids:[2],category:'characters'}];
+    editor.imageCategoryFilter='inventory';
+    editor.openVisualImagePicker();
+    assert.equal(editor.pickerCategoryFilter,'scene');
+    assert.deepEqual(editor.pickerAssets.map(a=>a.id),[1]);
+    editor.pickerCategoryFilter='characters';
+    assert.deepEqual(editor.pickerAssets.map(a=>a.id),[2]);
+    editor.pickerCategoryFilter='';
+    assert.deepEqual(editor.pickerAssets.map(a=>a.id),[1,2]);
+    assert.equal(editor.imageCategoryFilter,'inventory');
+    editor.openVisualImagePicker();assert.equal(editor.pickerCategoryFilter,'scene');
+    editor.openAreaImagePicker();assert.equal(editor.pickerCategoryFilter,'');
+});
+
+test('dialog canvas drag and resize affect only the active frame, cancel restores and reset uses scene defaults', async () => {
+    const editor=sceneEditor({});
+    const bounds={x:.1,y:.1,width:.2,height:.4};
+    const person={id:'person',label:'Person',action:'pickup_v2',overlay:true,overlay_asset_id:1,...bounds,overlay_bounds:{...bounds},default_bounds:{...bounds},default_overlay_bounds:{...bounds}};
+    const frames=[{id:'first'},{id:'second'}];
+    editor.document={visuals:[{id:'scene',kind:'scene',scene_type:'dialog',hotspots:[person],dialog_frames:frames}]};editor.selected='scene';editor.changed=()=>{};
+    editor.activeDialogFrameId='first';
+    const target={closest:()=>({getBoundingClientRect:()=>({width:100,height:100})}),setPointerCapture(){}};
+    const event={button:0,clientX:10,clientY:10,pointerId:1,currentTarget:target,preventDefault(){}};
+    editor.startArea(event,editor.editorSceneAreas[0]);editor.moveArea({clientX:30,clientY:20});editor.endArea();
+    assert.ok(Math.abs(frames[0].scene_people[0].x-.3)<1e-10);
+    assert.equal(person.x,.1);assert.equal(frames[1].scene_people,undefined);
+    editor.activeDialogFrameId='second';assert.equal(editor.editorSceneAreas[0].x,.1);
+    editor.startArea(event,editor.editorSceneAreas[0],'se');editor.moveArea({clientX:20,clientY:30});editor.endArea();
+    assert.ok(frames[1].scene_people[0].width>.2);assert.equal(person.width,.2);
+    const before=JSON.stringify(frames[1].scene_people);
+    editor.startArea(event,editor.editorSceneAreas[0]);editor.moveArea({clientX:40,clientY:30});editor.endArea(true);
+    assert.equal(JSON.stringify(frames[1].scene_people),before);
+    editor.resetDialogPerson(person);assert.equal(frames[1].scene_people[0].width,.2);
+    editor.activeDialogFrameId=null;
+    editor.setDialogPersonBounds(person,{x:.2,y:.2,width:.3,height:.6});
+    assert.equal(person.overlay_bounds.width,.3);
+    await editor.resetDialogPerson(person);assert.equal(person.overlay_bounds.width,.2);
+});

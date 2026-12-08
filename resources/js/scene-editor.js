@@ -1383,11 +1383,62 @@ export function sceneEditor(options) {
                 }
                 this.changed();
             },
-            setDialogPersonDimension(frame, person, key, value) {
+            activeDialogFrameId: null,
+            get activeDialogEditorFrame() {
+                return this.visual?.dialog_frames?.find((frame) => frame.id === this.activeDialogFrameId) || null;
+            },
+            get editorSceneAreas() {
+                return (this.visual?.hotspots || []).map((person) => {
+                    if (this.visual.scene_type !== 'dialog' || !person.overlay_asset_id) return person;
+                    const override =
+                        this.activeDialogEditorFrame && this.dialogPersonOverride(this.activeDialogEditorFrame, person);
+                    const bounds = override || person.overlay_bounds || person;
+                    return {
+                        ...person,
+                        x: bounds.x,
+                        y: bounds.y,
+                        width: bounds.width,
+                        height: bounds.height,
+                        overlay_bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
+                        overlay_asset_id: override?.asset_id || person.overlay_asset_id,
+                    };
+                });
+            },
+            setDialogPersonBounds(person, bounds) {
+                const original = this.visual.hotspots.find((row) => row.id === person.id);
+                const frame = this.activeDialogEditorFrame;
+                const geometry = Object.fromEntries(['x', 'y', 'width', 'height'].map((key) => [key, bounds[key]]));
+                if (frame) {
+                    if (!this.dialogPersonOverride(frame, original)) this.toggleDialogPerson(frame, original, true);
+                    Object.assign(this.dialogPersonOverride(frame, original), geometry);
+                } else {
+                    original.default_bounds ||= {
+                        x: original.x,
+                        y: original.y,
+                        width: original.width,
+                        height: original.height,
+                    };
+                    original.default_overlay_bounds ||= { ...(original.overlay_bounds || original.default_bounds) };
+                    Object.assign(original, geometry);
+                    original.overlay_bounds = { ...geometry };
+                }
+            },
+            resetDialogPerson(person) {
+                const frame = this.activeDialogEditorFrame;
+                if (!frame) return this.resetAreaPosition(person);
                 const row = this.dialogPersonOverride(frame, person);
-                if (!row || value === '') return;
-                row[key] = Math.max(['width', 'height'].includes(key) ? 0.005 : 0, Math.min(1, Number(value) / 100));
-                this.changed();
+                if (row) {
+                    const bounds = person.overlay_bounds || person;
+                    for (const key of ['x', 'y', 'width', 'height']) row[key] = bounds[key];
+                    this.changed();
+                }
+            },
+            openDialogPersonPicker(frame, person) {
+                this.activeDialogFrameId = frame.id;
+                this.dialogPickerPersonId = person.id;
+                this.imagePickerTarget = 'dialogPerson';
+                this.pickerCategoryFilter = '';
+                this.$refs.visualImagePicker.showModal();
             },
             dialogParticipants() {
                 const ids = new Set(
@@ -2014,6 +2065,22 @@ export function sceneEditor(options) {
                 if (this.preview || this.drawing || this.renamingId === h.id || e.button !== 0) return;
                 e.preventDefault();
                 this.hotspotId = h.id;
+                if (this.visual.scene_type === 'dialog' && h.overlay_asset_id) {
+                    this.areaDrag = {
+                        id: h.id,
+                        handle,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        rect: e.currentTarget.closest('[data-scene-canvas]').getBoundingClientRect(),
+                        dialogPerson: true,
+                        original: { x: h.x, y: h.y, width: h.width, height: h.height },
+                        saved: JSON.parse(
+                            JSON.stringify(this.activeDialogEditorFrame?.scene_people || this.visual.hotspots),
+                        ),
+                    };
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    return;
+                }
                 if (['pickup_v2', 'state_v2'].includes(h.action) && !h.default_bounds && !h.overlay_bounds)
                     h.default_bounds = { x: h.x, y: h.y, width: h.width, height: h.height };
                 this.ensureAreaImageBounds(h);
@@ -2044,6 +2111,15 @@ export function sceneEditor(options) {
                     dy = (e.clientY - d.startY) / d.rect.height,
                     o = d.original;
                 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+                if (d.dialogPerson) {
+                    const bounds = { ...o };
+                    if (d.handle === 'move') {
+                        bounds.x = clamp(o.x + dx, 0, 1 - o.width);
+                        bounds.y = clamp(o.y + dy, 0, 1 - o.height);
+                    } else this.resizeAreaProportionally(bounds, o, d.handle, dx, dy);
+                    this.setDialogPersonBounds(h, bounds);
+                    return;
+                }
                 if (d.handle === 'move') {
                     h.x = clamp(o.x + dx, 0, 1 - o.width);
                     h.y = clamp(o.y + dy, 0, 1 - o.height);
@@ -2142,6 +2218,15 @@ export function sceneEditor(options) {
             endArea(cancel = false) {
                 const d = this.areaDrag;
                 if (!d) return;
+                if (d.dialogPerson) {
+                    if (cancel) {
+                        if (this.activeDialogEditorFrame) this.activeDialogEditorFrame.scene_people = d.saved;
+                        else this.visual.hotspots = d.saved;
+                    }
+                    this.areaDrag = null;
+                    this.changed();
+                    return;
+                }
                 const h = this.visual.hotspots.find((h) => h.id === d.id);
                 if (h) {
                     if (cancel) {
@@ -2172,6 +2257,17 @@ export function sceneEditor(options) {
                 if (!delta) return;
                 e.preventDefault();
                 this.hotspotId = h.id;
+                if (this.visual.scene_type === 'dialog' && h.overlay_asset_id) {
+                    const bounds = { x: h.x, y: h.y, width: h.width, height: h.height };
+                    if (e.shiftKey) this.resizeAreaProportionally(bounds, bounds, 'se', delta[0], delta[1]);
+                    else {
+                        bounds.x = Math.max(0, Math.min(1 - bounds.width, bounds.x + delta[0]));
+                        bounds.y = Math.max(0, Math.min(1 - bounds.height, bounds.y + delta[1]));
+                    }
+                    this.setDialogPersonBounds(h, bounds);
+                    this.changed();
+                    return;
+                }
                 this.ensureAreaImageBounds(h);
                 const original = {
                     ...h,
@@ -2229,8 +2325,16 @@ export function sceneEditor(options) {
                     this.$refs.referenceImagesScroll.scrollTop = 0;
                 });
             },
+            pickerCategoryFilter: 'scene',
             get pickerAssets() {
-                return this.assets.filter((a) => !a.archived && a.role !== 'extraction_reference');
+                return this.assets.filter(
+                    (a) =>
+                        !a.archived &&
+                        a.role !== 'extraction_reference' &&
+                        (!this.pickerCategoryFilter ||
+                            (this.jobs.find((job) => job.asset_ids?.includes(a.id))?.category || 'scene') ===
+                                this.pickerCategoryFilter),
+                );
             },
             imagePickerTarget: 'visual',
             editorHoverAreaId: null,
@@ -2267,9 +2371,25 @@ export function sceneEditor(options) {
             },
 
             get pickerSelectedAsset() {
+                if (this.imagePickerTarget === 'dialogPerson')
+                    return this.activeDialogEditorFrame?.scene_people?.find(
+                        (p) => p.area_id === this.dialogPickerPersonId,
+                    )?.asset_id;
+
                 return this.imagePickerTarget === 'area' ? this.areaImage(this.hotspot)?.id : this.visual?.asset_id;
             },
             selectPickerImage(id) {
+                if (this.imagePickerTarget === 'dialogPerson') {
+                    const frame = this.activeDialogEditorFrame,
+                        person = this.visual.hotspots.find((p) => p.id === this.dialogPickerPersonId);
+                    if (frame && person) {
+                        if (!this.dialogPersonOverride(frame, person)) this.toggleDialogPerson(frame, person, true);
+                        this.dialogPersonOverride(frame, person).asset_id = id;
+                        this.changed();
+                    }
+                    this.$refs.visualImagePicker.close();
+                    return;
+                }
                 if (this.imagePickerTarget === 'area') {
                     if (this.hotspot) {
                         if (this.hotspot.action === 'state_v2') this.hotspot.state_asset_id = id;
@@ -2287,10 +2407,12 @@ export function sceneEditor(options) {
             },
             openAreaImagePicker() {
                 this.imagePickerTarget = 'area';
+                this.pickerCategoryFilter = '';
                 this.$refs.visualImagePicker.showModal();
             },
             openVisualImagePicker() {
                 this.imagePickerTarget = 'visual';
+                this.pickerCategoryFilter = this.visual?.kind === 'scene' ? 'scene' : '';
                 this.$refs.visualImagePicker.showModal();
             },
             openInteractionPicker(kind) {

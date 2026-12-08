@@ -308,6 +308,11 @@
                                 ></span></div>
                         </template></div>
                 </template>
+                <p
+                    x-show="extractionMode!=='switches'"
+                    class="text-xs text-stone-500"
+                >Include the full shadow in each extraction area. Increase the padding if the shadow extends beyond the
+                    person or object.</p>
                 <div class="grid grid-cols-2 gap-3 lg:grid-cols-3"><template
                         x-for="a in extractionAreas"
                         :key="a.id"

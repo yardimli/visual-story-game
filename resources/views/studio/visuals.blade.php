@@ -203,7 +203,7 @@
                                 style="z-index:2"
                                 aria-hidden="true"
                             ><template
-                                    x-for="h in visual.hotspots"
+                                    x-for="h in editorSceneAreas"
                                     :key="h.id"
                                 ><template x-if="editorAreaImage(h)"><img
                                             :src="editorAreaImage(h).url"
@@ -218,7 +218,7 @@
                                 :class="drawing ? 'drawing-areas' : ''"
                             >
                                 <template
-                                    x-for="h in visual.hotspots"
+                                    x-for="h in editorSceneAreas"
                                     :key="h.id"
                                 >
                                     <div
@@ -659,12 +659,10 @@
                                         :disabled="(visual.dialog_frames || []).length >= 200"
                                     >Add dialog</button>
                                 </div>
-                                <p class="text-xs text-stone-500">Frames play in order, then continue to the next
-                                    scene. Select a character and expression for each line. Generate matching narration
-                                    in Audio, or choose an existing recording.</p>
+
                                 <fieldset class="space-y-3 rounded border p-3">
                                     <legend class="px-1 font-semibold">Dialog appearance</legend>
-                                    <div class="grid gap-3 sm:grid-cols-2">
+                                    <div class="grid gap-3 sm:grid-cols-3">
                                         <label class="field">Character name<select
                                                 :value="visual.dialog_layout?.name_format || 'name'"
                                                 @change="setDialogLayout('name_format',$event.target.value)"
@@ -689,14 +687,12 @@
                                                 <option value="characters">Set per character</option>
                                             </select></label>
                                     </div>
-                                    <p class="text-xs text-stone-500">Names appear immediately. Full name falls back to
-                                        the character's name when empty.</p>
+
                                     <div
                                         x-show="visual.dialog_layout?.portrait_position==='characters'"
-                                        class="space-y-2"
+                                        class="flex flex-wrap items-center gap-3"
                                     >
-                                        <p class="text-xs text-stone-500">Characters used in this scene appear here
-                                            automatically. New characters start on the left.</p>
+
                                         <template
                                             x-for="person in dialogParticipants()"
                                             :key="person.id"
@@ -719,49 +715,58 @@
                                     x-for="(frame,index) in (visual.dialog_frames || [])"
                                     :key="frame.id"
                                 >
-                                    <fieldset class="space-y-3 rounded border p-3">
+                                    <fieldset
+                                        class="space-y-3 rounded border p-3"
+                                        :class="activeDialogFrameId === frame.id ? 'ring-2 ring-amber-500' : ''"
+                                        @click="activeDialogFrameId=frame.id"
+                                        @focusin="activeDialogFrameId=frame.id"
+                                    >
                                         <legend
                                             class="px-1"
                                             x-text="'Dialog '+(index+1)"
                                         ></legend>
-                                        <label class="field">Character<select
-                                                x-model="frame.character_id"
-                                                @change="dialogCharacterChanged(frame)"
-                                            >
-                                                <option :value="null">Choose character</option><template
-                                                    x-for="character in characters"
-                                                    :key="character.id"
-                                                >
-                                                    <option
-                                                        :value="character.id"
-                                                        x-text="character.name"
-                                                    ></option>
-                                                </template>
-                                            </select></label>
-                                        <label class="field">Expression / image<select
-                                                x-model.number="frame.asset_id"
-                                                @change="changed()"
-                                            >
-                                                <option :value="null">Choose image</option><template
-                                                    x-for="(view,viewIndex) in dialogCharacterViews(frame)"
-                                                    :key="viewIndex"
-                                                >
-                                                    <option
-                                                        :value="view.asset_id"
-                                                        x-text="view.label"
-                                                    ></option>
-                                                </template>
-                                            </select></label>
-                                        <template x-if="frame.asset_id"><img
-                                                :src="$thumbnail(asset(frame.asset_id)?.url)"
-                                                alt="Selected expression"
-                                                class="h-24 w-24 rounded object-cover object-top"
-                                            ></template>
+                                        <div class="flex items-center gap-3"><template x-if="frame.asset_id"><img
+                                                    :src="$thumbnail(asset(frame.asset_id)?.url)"
+                                                    alt="Selected expression"
+                                                    class="h-24 w-24 rounded object-cover object-top"
+                                                ></template>
+                                            <div class="grid min-w-0 flex-1 gap-3 sm:grid-cols-2"><label
+                                                    class="field"
+                                                >Character<select
+                                                        x-model="frame.character_id"
+                                                        @change="dialogCharacterChanged(frame)"
+                                                    >
+                                                        <option :value="null">Choose character</option>
+                                                        <template
+                                                            x-for="character in characters"
+                                                            :key="character.id"
+                                                        >
+                                                            <option
+                                                                :value="character.id"
+                                                                x-text="character.name"
+                                                            ></option>
+                                                        </template>
+                                                    </select></label>
+                                                <label class="field">Expression / image<select
+                                                        x-model.number="frame.asset_id"
+                                                        @change="changed()"
+                                                    >
+                                                        <option :value="null">Choose image</option><template
+                                                            x-for="(view,viewIndex) in dialogCharacterViews(frame)"
+                                                            :key="viewIndex"
+                                                        >
+                                                            <option
+                                                                :value="view.asset_id"
+                                                                x-text="view.label"
+                                                            ></option>
+                                                        </template>
+                                                    </select></label>
+
+                                            </div>
+                                        </div>
                                         <fieldset class="space-y-2 rounded border p-3">
                                             <legend>People in the scene</legend>
-                                            <p class="text-xs">Use the extracted appearance by default. Overrides apply
-                                                to this dialog only; these images appear over the scene image or video.
-                                            </p>
+
                                             <template
                                                 x-for="person in visual.hotspots"
                                                 :key="person.id"
@@ -770,41 +775,21 @@
                                                     <label class="flex items-center gap-2"><input
                                                             type="checkbox"
                                                             :checked="!!dialogPersonOverride(frame, person)"
-                                                            @change="toggleDialogPerson(frame,person,$event.target.checked)"
+                                                            @change="toggleDialogPerson(frame,person,$event.target.checked);if($event.target.checked)openDialogPersonPicker(frame,person)"
                                                         ><span
                                                             x-text="person.label + ' — customize scene image'"></span></label>
                                                     <template x-if="dialogPersonOverride(frame,person)">
-                                                        <div class="flex flex-wrap items-end gap-2">
-                                                            <label class="field">Scene image<select
-                                                                    x-model.number="dialogPersonOverride(frame,person).asset_id"
-                                                                    @change="changed()"
-                                                                >
-                                                                    <option :value="null">Default extracted
-                                                                        image</option><template
-                                                                        x-for="image in assets"
-                                                                        :key="image.id"
-                                                                    >
-                                                                        <option
-                                                                            :value="image.id"
-                                                                            x-text="image.name || ('Image '+image.id)"
-                                                                        ></option>
-                                                                    </template>
-                                                                </select></label>
-                                                            <template
-                                                                x-for="dimension in ['x','y','width','height']"
-                                                                :key="dimension"
-                                                            ><label class="field"><span
-                                                                        x-text="dimension + ' (%)'"></span><input
-                                                                        type="number"
-                                                                        class="!w-24"
-                                                                        :min="['width', 'height'].includes(dimension) ? 0.5 :
-                                                                            0"
-                                                                        max="100"
-                                                                        step="0.5"
-                                                                        :value="Math.round(dialogPersonOverride(frame, person)[
-                                                                            dimension] * 1000) / 10"
-                                                                        @input="setDialogPersonDimension(frame,person,dimension,$event.target.value)"
-                                                                    ></label></template>
+                                                        <div class="flex items-center gap-2">
+                                                            <button
+                                                                type="button"
+                                                                class="btn-secondary"
+                                                                @click="openDialogPersonPicker(frame,person)"
+                                                            >Choose scene image</button>
+                                                            <button
+                                                                type="button"
+                                                                class="btn-secondary"
+                                                                @click="activeDialogFrameId=frame.id;resetDialogPerson(person)"
+                                                            >Reset position and size</button>
                                                         </div>
                                                     </template>
                                                 </div>
@@ -839,21 +824,7 @@
                                                 </div>
                                             </div>
                                         </label>
-                                        <label class="field">Audio<select
-                                                x-model.number="frame.sound_id"
-                                                @change="changed()"
-                                            >
-                                                <option :value="null">Match audio to text automatically
-                                                </option><template
-                                                    x-for="sound in audioSounds"
-                                                    :key="sound.id"
-                                                >
-                                                    <option
-                                                        :value="sound.id"
-                                                        x-text="sound.name"
-                                                    ></option>
-                                                </template>
-                                            </select></label>
+
                                         <div class="flex flex-wrap gap-2"><button
                                                 type="button"
                                                 class="btn-secondary"
@@ -1020,12 +991,12 @@
                     </div>
                     <template x-if="hotspot && visual.scene_type==='dialog'">
                         <fieldset class="flex flex-wrap items-center gap-3 rounded border p-3">
-                            <label class="field">Person name<input
+                            <label class="field scene-inline-field">Person name<input
                                     x-model="hotspot.label"
                                     @input="changed()"
                                     maxlength="160"
                                 ></label>
-                            <label class="field">Character<select
+                            <label class="field scene-inline-field">Character<select
                                     x-model="hotspot.character_id"
                                     @change="changed()"
                                 >
@@ -1040,11 +1011,31 @@
                                     </template>
                                 </select></label>
                             <button
+                                x-show="hotspot.overlay_asset_id"
+                                type="button"
+                                class="btn-secondary"
+                                @click="resetDialogPerson(hotspot)"
+                            >Reset position and size</button>
+                            <button
+                                x-show="hotspot.overlay_asset_id"
+                                type="button"
+                                class="btn-secondary"
+                                @click="activeDialogFrameId=null"
+                            >Edit scene defaults</button>
+                            <span
+                                x-show="hotspot.overlay_asset_id"
+                                class="text-xs"
+                                x-text="activeDialogEditorFrame ? 'Editing dialog '+(visual.dialog_frames.indexOf(activeDialogEditorFrame)+1) : 'Editing scene defaults'"
+                            ></span>
+                            <button
                                 type="button"
                                 class="btn-secondary"
                                 @click="requestAreaDelete(hotspot.id)"
                             >Remove person area</button>
-                            <p class="text-xs">Draw around a person, then use Extract people to create their default
+                            <p
+                                x-show="!hotspot.overlay_asset_id"
+                                class="text-xs"
+                            >Draw around a person, then use Extract people to create their default
                                 scene image and a clean background.</p>
                         </fieldset>
                     </template>
@@ -1896,11 +1887,23 @@
                     @click="$refs.visualImagePicker.close()"
                 >Close</button>
             </header>
+            <label class="field border-b p-4">Category<select x-model="pickerCategoryFilter">
+                    <option value="">All categories</option>
+                    <template
+                        x-for="(name,key) in imageCategories"
+                        :key="key"
+                    >
+                        <option
+                            :value="key"
+                            x-text="name"
+                        ></option>
+                    </template>
+                </select></label>
             <div class="min-h-0 overflow-y-auto p-4">
                 <p
                     x-show="!pickerAssets.length"
                     class="py-8 text-center text-sm text-stone-500"
-                >No images yet. Upload references or generate an image first.</p>
+                >No images in this category. Choose another category, upload an image, or generate one.</p>
                 <div class="grid grid-cols-2 gap-3 sm:grid-cols-3"><template
                         x-for="a in pickerAssets"
                         :key="a.id"

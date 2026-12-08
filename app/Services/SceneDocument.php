@@ -157,7 +157,7 @@ class SceneDocument {
     if($dialogVisual['kind']!=='scene')$this->invalid('Only scenes can contain dialog.');
     $dialogVisual['description']='';
     foreach($dialogVisual['hotspots'] as &$person){
-     $person=array_intersect_key($person,array_flip(['id','label','character_id','x','y','width','height','overlay_asset_id','overlay_bounds','overlay']));
+     $person=array_intersect_key($person,array_flip(['id','label','character_id','x','y','width','height','overlay_asset_id','overlay_bounds','default_bounds','default_overlay_bounds','overlay']));
      $person+=['action'=>'pickup_v2','description'=>'','target_id'=>null,'object_id'=>null];
     }unset($person);
     $personIds=array_column($dialogVisual['hotspots'],'id');

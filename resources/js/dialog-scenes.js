@@ -81,12 +81,7 @@ export function dialogScenes() {
                 else this.nextPreviewPage();
                 return;
             }
-            if (frame.sound_id)
-                this.soundPlayer?.channel(
-                    'voice',
-                    this.audioSounds.find((s) => s.id === Number(frame.sound_id)),
-                );
-            else this.soundPlayer?.speak(frame.text, this.audioSounds);
+            this.soundPlayer?.speak(frame.text, this.audioSounds);
             if (!frame.text?.trim()) this.dialogFrameCompleted(this.dialogKey());
         },
         holdDialogFrame() {
