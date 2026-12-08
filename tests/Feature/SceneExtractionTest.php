@@ -42,6 +42,14 @@ class SceneExtractionTest extends TestCase {
   $scene['dialog_frames'][0]['scene_people'][0]['asset_id']=null;$scene['dialog_frames'][0]['scene_people'][0]['area_id']=(string)Str::uuid();
   $this->expectException(\Illuminate\Validation\ValidationException::class);app(\App\Services\SceneDocument::class)->validate($s,$doc,$p->id);
  }
+ public function test_extracted_dialog_person_cannot_be_removed_until_plan_is_deleted():void {
+  [$u,$s,$p,$data]=$this->fixture();$doc=$p->visual_document;$scene=&$doc['visuals'][0];$scene['scene_type']='dialog';
+  $plan=SceneExtraction::create(['story_id'=>$s->id,'story_page_id'=>$p->id,'visual_id'=>$scene['id'],'source_asset_id'=>$scene['asset_id'],'mode'=>'characters','applied_at'=>now(),'outputs'=>[['id'=>(string)Str::uuid(),'type'=>'layer','area_id'=>$scene['hotspots'][0]['id'],'versions'=>[]]]]);
+  $scene['hotspots']=[];
+  try {app(\App\Services\SceneDocument::class)->validate($s,$doc,$p->id);$this->fail('Extracted person removed');}catch(\Illuminate\Validation\ValidationException $e){$this->assertStringContainsString('Delete the extraction plan',$e->getMessage());}
+  $this->deleteJson(route('extractions.delete',[$s,$p,$plan]))->assertOk();
+  $validated=app(\App\Services\SceneDocument::class)->validate($s,$doc,$p->id);$this->assertSame([],$validated['visuals'][0]['hotspots']);
+ }
  public function test_incremental_update_preserves_existing_outputs_and_only_prepares_new_area():void {
   [$u,$s,$p,$data]=$this->fixture();
   $b=$this->postJson(route('extractions.store',[$s,$p]),$data)->assertCreated()->json();

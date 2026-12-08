@@ -37,6 +37,43 @@ class DialogAuthoringTest extends TestCase {
   $this->assertCount(4,array_unique(array_column($saved['dialog_frames'],'id')));
   $this->assertDatabaseCount('audio_generations',0);$this->assertDatabaseCount('image_generations',0);Queue::assertNothingPushed();
  }
+ public function test_llm_can_append_per_frame_person_appearance_without_changing_portrait_or_defaults():void {
+  [$s,$p,$scene,$c,$d,$a]=$this->project();
+  $person=['id'=>(string)Str::uuid(),'label'=>'Mira','character_id'=>$c->id,'action'=>'pickup_v2','overlay'=>true,'overlay_asset_id'=>$a->id,'x'=>.1,'y'=>.2,'width'=>.2,'height'=>.5];
+  $scene['hotspots']=[$person];$p->update(['visual_document'=>['visuals'=>[$scene]]]);
+  $image=$s->assets()->create(['name'=>'Smiling cutout','path'=>'smile.png','mime'=>'image/png','bytes'=>1,'role'=>'character']);
+  $override=['area_id'=>$person['id'],'asset_id'=>$image->id,'x'=>.1,'y'=>.2,'width'=>.2,'height'=>.5];
+  $message=$this->review($s,$p,$scene,[['character_id'=>$c->id,'text'=>'Hello','asset_id'=>$a->id,'scene_people'=>[$override]],['character_id'=>$d->id,'text'=>'Welcome']]);
+  $this->assertSame([$override],$message->proposal['_review']['items'][0]['preview_after'][0]['scene_people']);
+  $this->postJson(route('companion.changes',[$s,$message]),['selected'=>[0]])->assertOk();
+  $saved=$p->fresh()->visual_document['visuals'][0];$this->assertSame([$override],$saved['dialog_frames'][1]['scene_people']);$this->assertSame($a->id,$saved['dialog_frames'][1]['asset_id']);$this->assertSame($a->id,$saved['hotspots'][0]['overlay_asset_id']);$this->assertArrayNotHasKey('scene_people',$saved['dialog_frames'][2]);
+ }
+ public function test_llm_can_assign_existing_frame_cutout_and_reset_without_changing_other_frames():void {
+  [$s,$p,$scene,$c,$d,$a]=$this->project();
+  $person=['id'=>(string)Str::uuid(),'label'=>'Mira','action'=>'pickup_v2','overlay'=>true,'overlay_asset_id'=>$a->id,'x'=>.1,'y'=>.2,'width'=>.2,'height'=>.5];$scene['hotspots']=[$person];$p->update(['visual_document'=>['visuals'=>[$scene]]]);
+  $override=['area_id'=>$person['id'],'asset_id'=>$a->id,'x'=>.3,'y'=>.2,'width'=>.2,'height'=>.5];
+  foreach([[$override],[]] as $overrides){
+   $desired=$p->fresh()->visual_document;$desired['visuals'][0]['dialog_frames'][0]['scene_people']=$overrides;
+   $proposal=['changes'=>[['scope'=>'scene_document','page_id'=>$p->id,'fields'=>$desired]]];$proposal['_review']=app(CompanionChanges::class)->prepare($s->fresh(),$proposal);$message=$s->messages()->create(['role'=>'assistant','content'=>'Proposed frame appearance','proposal'=>$proposal]);
+   $this->postJson(route('companion.changes',[$s,$message]),['selected'=>[0]])->assertOk();
+   $saved=$p->fresh()->visual_document['visuals'][0];$this->assertSame($overrides,$saved['dialog_frames'][0]['scene_people']);$this->assertSame($scene['dialog_frames'][0]['id'],$saved['dialog_frames'][0]['id']);$this->assertSame($a->id,$saved['hotspots'][0]['overlay_asset_id']);
+  }
+ }
+ public function test_llm_person_overrides_reject_foreign_assets_and_unknown_areas():void {
+  [$s,$p,$scene,$c,$d,$a]=$this->project();
+  $person=['id'=>(string)Str::uuid(),'label'=>'Mira','action'=>'pickup_v2','overlay'=>true,'overlay_asset_id'=>$a->id,'x'=>.1,'y'=>.2,'width'=>.2,'height'=>.5];$scene['hotspots']=[$person];$p->update(['visual_document'=>['visuals'=>[$scene]]]);
+  $other=Story::create(['user_id'=>$s->user_id,'title'=>'Other','premise'=>'Other']);$foreign=$other->assets()->create(['name'=>'Other','path'=>'other.png','mime'=>'image/png','bytes'=>1,'role'=>'character']);
+  foreach([[$person['id'],$foreign->id],[(string)Str::uuid(),$a->id]] as [$area,$asset]) {
+   try {$this->review($s,$p,$scene,[['character_id'=>$c->id,'text'=>'Hello','scene_people'=>[['area_id'=>$area,'asset_id'=>$asset,'x'=>.1,'y'=>.2,'width'=>.2,'height'=>.5]]]]);$this->fail('Invalid person override accepted');}catch(ValidationException $e){$this->assertNotEmpty($e->errors());}
+  }
+ }
+ public function test_person_variation_draft_keeps_reference_and_transparency_without_replacing_background():void {
+  [$s,$p,$scene,$c,$d,$a]=$this->project();
+  $proposal=['changes'=>[['scope'=>'image','page_id'=>$p->id,'fields'=>['name'=>'Mira smile','prompt'=>'Preserve framing and soft shadows; smile.','references'=>[$a->id],'settings'=>['background'=>'transparent']]]]];
+  $proposal['_review']=app(CompanionChanges::class)->prepare($s,$proposal);$message=$s->messages()->create(['role'=>'assistant','content'=>'Proposed person variation','proposal'=>$proposal]);
+  $this->postJson(route('companion.changes',[$s,$message]),['selected'=>[0]])->assertOk();
+  $draft=\App\Models\ImageGeneration::where('story_id',$s->id)->firstOrFail();$this->assertSame([['id'=>$a->id]],$draft->references);$this->assertSame('transparent',$draft->payload['background']);$this->assertSame('draft',$draft->status);$this->assertSame($scene,$p->fresh()->visual_document['visuals'][0]);Queue::assertNothingPushed();
+ }
  public function test_one_line_can_be_reviewed_but_cannot_overwrite_a_concurrent_scene_edit():void {
   [$s,$p,$scene,$c]=$this->project();$message=$this->review($s,$p,$scene,[['character_id'=>$c->id,'text'=>'One more line.']]);
   $p->increment('visual_revision');

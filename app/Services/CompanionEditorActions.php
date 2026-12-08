@@ -42,7 +42,7 @@ class CompanionEditorActions
         'container.prepare' => ['ContainerController', 'prepare', 'page,plan', 'preview_asset_id,contents:[{area_id,bounds:{x,y,width,height},padding:{top,right,bottom,left},equal_padding}]'],
         'container.activate' => ['ContainerController', 'activate', 'page,plan', 'Apply accepted container outputs to scene'],
         'container.delete' => ['ContainerController', 'destroy', 'page', 'visual_id,area_id; delete container and its plans'],
-        'extraction.prepare' => ['SceneExtractionController', 'store', 'page', 'visual_id,mode:collectibles|switches,areas:[{id,bounds:{x,y,width,height},padding:{top,right,bottom,left},equal_padding,initial_empty}],background_references,optional update_plan_id'],
+        'extraction.prepare' => ['SceneExtractionController', 'store', 'page', 'visual_id,mode:collectibles|switches|characters (characters for dialog people),areas:[{id,bounds:{x,y,width,height},padding:{top,right,bottom,left},equal_padding,initial_empty}],background_references,optional update_plan_id'],
         'extraction.rename' => ['SceneExtractionController', 'rename', 'page,extraction', 'name'],
         'extraction.output' => ['SceneExtractionController', 'output', 'page,extraction,output', 'action:generate|accept|unaccept|align|references|switch_references; prompt,model,asset_id,bounds,reference_mode,extra_references as applicable. generate starts paid rendering'],
         'extraction.activate' => ['SceneExtractionController', 'activate', 'page,extraction', 'Apply accepted outputs to scene'],

@@ -1101,3 +1101,24 @@ test('dialog canvas drag and resize affect only the active frame, cancel restore
     assert.equal(person.overlay_bounds.width,.3);
     await editor.resetDialogPerson(person);assert.equal(person.overlay_bounds.width,.2);
 });
+
+test('canceling person image selection creates no override and preserves existing customization', () => {
+    const editor=sceneEditor({});
+    const person={id:'person',overlay_asset_id:1,x:.1,y:.1,width:.2,height:.4};
+    const frame={id:'frame'};
+    editor.document={visuals:[{id:'scene',kind:'scene',scene_type:'dialog',hotspots:[person],dialog_frames:[frame]}]};
+    editor.selected='scene';
+    let saves=0;editor.changed=()=>saves++;
+    editor.$refs={visualImagePicker:{showModal(){},close(){}}};
+    editor.openDialogPersonPicker(frame,person);
+    editor.$refs.visualImagePicker.close();
+    assert.equal(editor.dialogPersonOverride(frame,person),undefined);
+    assert.equal(saves,0);
+    editor.selectPickerImage(null);
+    assert.equal(editor.dialogPersonOverride(frame,person),undefined);
+    editor.openDialogPersonPicker(frame,person);editor.selectPickerImage(2);
+    assert.equal(editor.dialogPersonOverride(frame,person).asset_id,2);
+    const saved=JSON.stringify(frame);const saveCount=saves;
+    editor.openDialogPersonPicker(frame,person);editor.$refs.visualImagePicker.close();
+    assert.equal(JSON.stringify(frame),saved);assert.equal(saves,saveCount);
+});

@@ -161,6 +161,9 @@ class SceneDocument {
      $person+=['action'=>'pickup_v2','description'=>'','target_id'=>null,'object_id'=>null];
     }unset($person);
     $personIds=array_column($dialogVisual['hotspots'],'id');
+    if($pageId)foreach(\App\Models\SceneExtraction::where('story_id',$story->id)->where('story_page_id',$pageId)->where('visual_id',$dialogVisual['id'])->where('mode','characters')->whereNotNull('applied_at')->get() as $plan){
+     foreach($plan->outputs as $output)if($output['type']==='layer' && !in_array($output['area_id'],$personIds,true))$this->invalid('Delete the extraction plan before removing an extracted person.');
+    }
     foreach($dialogVisual['dialog_frames']??[] as $frame){$ids=array_column($frame['scene_people']??[],'area_id');if(count($ids)!==count(array_unique($ids)))$this->invalid('Each person can have only one override per dialog.');}
     foreach($dialogVisual['dialog_frames']??[] as $frame)foreach($frame['scene_people']??[] as $override)if(!in_array($override['area_id'],$personIds,true))$this->invalid('A dialog scene person no longer exists.');
     $ids=array_column($dialogVisual['dialog_frames']??[],'id');

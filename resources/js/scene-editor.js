@@ -1365,6 +1365,11 @@ export function sceneEditor(options) {
                 this.changed();
                 return change.object ? object.id : null;
             },
+            dialogPersonCharacterChanged(person) {
+                const character = this.characters.find((row) => row.id === person.character_id);
+                if (character) person.label = character.name;
+                this.changed();
+            },
             dialogPersonOverride(frame, person) {
                 return frame.scene_people?.find((row) => row.area_id === person.id);
             },
@@ -1970,8 +1975,30 @@ export function sceneEditor(options) {
                 this.beginRename(h);
                 this.changed();
             },
-            requestAreaDelete(id) {
+            async requestAreaDelete(id) {
                 if (this.preview) return;
+                const person = this.visual?.hotspots.find((row) => row.id === id);
+                if (this.visual?.scene_type === 'dialog' && person?.overlay_asset_id) {
+                    try {
+                        const data = await this.request(options.extractionUrl);
+                        this.extractionBatches = data.batches;
+                        if (
+                            data.batches.some(
+                                (plan) =>
+                                    plan.visual_id === this.selected &&
+                                    plan.mode === 'characters' &&
+                                    plan.applied_at &&
+                                    plan.outputs.some((output) => output.area_id === id),
+                            )
+                        ) {
+                            notify('Delete the extraction plan before removing this person.', 'error');
+                            return;
+                        }
+                    } catch (error) {
+                        notify(error.message, 'error');
+                        return;
+                    }
+                }
                 this.hotspotId = id;
                 this.deleteAreaId = id;
                 this.$refs.deleteAreaDialog.showModal();
@@ -2382,7 +2409,7 @@ export function sceneEditor(options) {
                 if (this.imagePickerTarget === 'dialogPerson') {
                     const frame = this.activeDialogEditorFrame,
                         person = this.visual.hotspots.find((p) => p.id === this.dialogPickerPersonId);
-                    if (frame && person) {
+                    if (frame && person && (id || this.dialogPersonOverride(frame, person))) {
                         if (!this.dialogPersonOverride(frame, person)) this.toggleDialogPerson(frame, person, true);
                         this.dialogPersonOverride(frame, person).asset_id = id;
                         this.changed();

@@ -400,7 +400,7 @@
                     class="space-y-3"
                 >
                     <div
-                        x-show="!hotspot"
+                        x-show="!hotspot || visual.scene_type==='dialog'"
                         class="space-y-3"
                     >
                         <div class="flex flex-wrap items-end gap-3"><label class="field">Dialog color<input
@@ -647,6 +647,43 @@
                                             ><span>Loop music</span></label></div>
                                 </div>
                             </div>
+                            <template x-if="hotspot && visual.scene_type==='dialog'">
+                                <fieldset class="flex flex-wrap items-center gap-3 rounded border p-3">
+
+                                    <label class="field scene-inline-field">Character<select
+                                            x-model="hotspot.character_id"
+                                            @change="dialogPersonCharacterChanged(hotspot)"
+                                        >
+                                            <option :value="null">Unassigned</option><template
+                                                x-for="character in characters"
+                                                :key="character.id"
+                                            >
+                                                <option
+                                                    :value="character.id"
+                                                    x-text="character.name"
+                                                ></option>
+                                            </template>
+                                        </select></label>
+                                    <button
+                                        x-show="hotspot.overlay_asset_id"
+                                        type="button"
+                                        class="btn-secondary"
+                                        @click="resetDialogPerson(hotspot)"
+                                    >Reset position and size</button>
+
+                                    <span
+                                        x-show="hotspot.overlay_asset_id"
+                                        class="text-xs"
+                                        x-text="activeDialogEditorFrame ? 'Editing dialog '+(visual.dialog_frames.indexOf(activeDialogEditorFrame)+1) : 'Editing scene defaults'"
+                                    ></span>
+
+                                    <p
+                                        x-show="!hotspot.overlay_asset_id"
+                                        class="text-xs"
+                                    >Draw around a person, then use Extract people to create their default
+                                        scene image and a clean background.</p>
+                                </fieldset>
+                            </template>
                             <section
                                 x-show="visual.scene_type==='dialog'"
                                 class="space-y-3 rounded-lg border p-3"
@@ -764,37 +801,28 @@
 
                                             </div>
                                         </div>
-                                        <fieldset class="space-y-2 rounded border p-3">
-                                            <legend>People in the scene</legend>
-
+                                        <div class="flex flex-wrap items-center gap-2">
                                             <template
                                                 x-for="person in visual.hotspots"
                                                 :key="person.id"
                                             >
-                                                <div class="space-y-2">
-                                                    <label class="flex items-center gap-2"><input
-                                                            type="checkbox"
-                                                            :checked="!!dialogPersonOverride(frame, person)"
-                                                            @change="toggleDialogPerson(frame,person,$event.target.checked);if($event.target.checked)openDialogPersonPicker(frame,person)"
-                                                        ><span
-                                                            x-text="person.label + ' — customize scene image'"></span></label>
-                                                    <template x-if="dialogPersonOverride(frame,person)">
-                                                        <div class="flex items-center gap-2">
-                                                            <button
-                                                                type="button"
-                                                                class="btn-secondary"
-                                                                @click="openDialogPersonPicker(frame,person)"
-                                                            >Choose scene image</button>
-                                                            <button
-                                                                type="button"
-                                                                class="btn-secondary"
-                                                                @click="activeDialogFrameId=frame.id;resetDialogPerson(person)"
-                                                            >Reset position and size</button>
-                                                        </div>
-                                                    </template>
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <button
+                                                        type="button"
+                                                        class="btn-secondary"
+                                                        @click="openDialogPersonPicker(frame,person)"
+                                                        x-text="'Customize '+person.label"
+                                                    ></button>
+                                                    <button
+                                                        type="button"
+                                                        class="btn-secondary"
+                                                        x-show="!!dialogPersonOverride(frame,person)"
+                                                        @click="activeDialogFrameId=frame.id;toggleDialogPerson(frame,person,false)"
+                                                        x-text="'Reset '+person.label+' to default'"
+                                                    ></button>
                                                 </div>
                                             </template>
-                                        </fieldset>
+                                        </div>
                                         <label class="field">Dialog text
                                             <div class="speech-field">
                                                 <textarea
@@ -989,56 +1017,6 @@
                             </div>
                         </template>
                     </div>
-                    <template x-if="hotspot && visual.scene_type==='dialog'">
-                        <fieldset class="flex flex-wrap items-center gap-3 rounded border p-3">
-                            <label class="field scene-inline-field">Person name<input
-                                    x-model="hotspot.label"
-                                    @input="changed()"
-                                    maxlength="160"
-                                ></label>
-                            <label class="field scene-inline-field">Character<select
-                                    x-model="hotspot.character_id"
-                                    @change="changed()"
-                                >
-                                    <option :value="null">Unassigned</option><template
-                                        x-for="character in characters"
-                                        :key="character.id"
-                                    >
-                                        <option
-                                            :value="character.id"
-                                            x-text="character.name"
-                                        ></option>
-                                    </template>
-                                </select></label>
-                            <button
-                                x-show="hotspot.overlay_asset_id"
-                                type="button"
-                                class="btn-secondary"
-                                @click="resetDialogPerson(hotspot)"
-                            >Reset position and size</button>
-                            <button
-                                x-show="hotspot.overlay_asset_id"
-                                type="button"
-                                class="btn-secondary"
-                                @click="activeDialogFrameId=null"
-                            >Edit scene defaults</button>
-                            <span
-                                x-show="hotspot.overlay_asset_id"
-                                class="text-xs"
-                                x-text="activeDialogEditorFrame ? 'Editing dialog '+(visual.dialog_frames.indexOf(activeDialogEditorFrame)+1) : 'Editing scene defaults'"
-                            ></span>
-                            <button
-                                type="button"
-                                class="btn-secondary"
-                                @click="requestAreaDelete(hotspot.id)"
-                            >Remove person area</button>
-                            <p
-                                x-show="!hotspot.overlay_asset_id"
-                                class="text-xs"
-                            >Draw around a person, then use Extract people to create their default
-                                scene image and a clean background.</p>
-                        </fieldset>
-                    </template>
                     <template x-if="hotspot && visual.scene_type!=='dialog'">
                         <div class="rounded-xl border border-stone-200 dark:border-stone-700 p-4 space-y-4">
                             <div class="flex flex-wrap items-center gap-3"><label
