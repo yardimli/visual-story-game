@@ -1036,3 +1036,24 @@ test('Test scenes selects the current scene and falls back only when selection i
     e.selected='object';e.preparePreview();assert.equal(e.previewStartKey,'2:first');
     assert.equal(opened,2);
 });
+
+ test('dialog scene people use default cutouts and per-frame image and geometry overrides without click areas', () => {
+    const player = gameRuntime();
+    const person = {id:'person',label:'Person',overlay_asset_id:1,overlay_bounds:{x:.1,y:.2,width:.3,height:.4}};
+    const scene = {id:'dialog',kind:'scene',scene_type:'dialog',hotspots:[person],dialog_frames:[
+        {scene_people:[{area_id:'person',asset_id:2,x:.3,y:.1,width:.2,height:.5}]}, {},
+        {scene_people:[{area_id:'person',asset_id:null,x:.4,y:.1,width:.2,height:.5}]}
+    ]};
+    Object.defineProperty(player,'displayed',{value:scene});
+    player.assets = [{id:1,url:'/default.png'},{id:2,url:'/smile.png'}];
+    player.dialogIndex=0;
+    assert.equal(player.dialogScenePeople()[0].url,'/smile.png');
+    assert.equal(player.dialogScenePeople()[0].style,'left:30%;top:10%;width:20%;height:50%');
+    assert.deepEqual(player.currentHotspots,[]);
+    player.dialogIndex=1;
+    assert.equal(player.dialogScenePeople()[0].url,'/default.png');
+    assert.equal(player.dialogScenePeople()[0].style,'left:10%;top:20%;width:30%;height:40%');
+    player.dialogIndex=2;
+    assert.equal(player.dialogScenePeople()[0].url,'/default.png');
+    assert.equal(player.dialogScenePeople()[0].style,'left:40%;top:10%;width:20%;height:50%');
+ });

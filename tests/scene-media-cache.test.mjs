@@ -194,3 +194,9 @@ test('enabled background video is preloaded with scene assets', () => {
     assert.deepEqual(sceneMedia(p,{background_video_enabled:true,background_video_id:'loop'}),[{url:'/loop.mp4',kind:'video'}]);
     assert.deepEqual(sceneMedia(p,{background_video_enabled:false,background_video_id:'loop'}),[]);
 });
+
+test('dialog people preload default and every frame appearance with the scene background', () => {
+    const player={assets:[1,2,3].map(id=>({id,url:'/image'+id})),gameObjects:[],audioSounds:[],videos:[]};
+    const scene={asset_id:1,scene_type:'dialog',hotspots:[{overlay_asset_id:2}],dialog_frames:[{scene_people:[{area_id:'person',asset_id:3}]}]};
+    assert.deepEqual(sceneMedia(player,scene).map(file=>file.url).sort(),['/image1','/image2','/image3']);
+});

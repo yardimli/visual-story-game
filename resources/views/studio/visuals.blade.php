@@ -425,15 +425,16 @@
                             <div class="flex flex-wrap gap-2"><button
                                     type="button"
                                     class="btn-secondary"
+                                    x-show="visual.scene_type!=='dialog'"
                                     @click="$busy($el, async () => (openContainers()))"
                                     :disabled="!visual.asset_id || !containerAreas.length"
                                 >Create container</button><button
                                     type="button"
                                     class="btn-secondary"
-                                    x-show="visual.scene_type!=='dialog'"
                                     @click="$busy($el, async () => (openExtraction()))"
                                     :disabled="!visual.asset_id"
-                                >Extract collectible items</button><button
+                                    x-text="visual.scene_type==='dialog' ? 'Extract people' : 'Extract collectible items'"
+                                ></button><button
                                     type="button"
                                     class="btn-secondary"
                                     x-show="visual.scene_type!=='dialog'"
@@ -441,7 +442,7 @@
                                     :disabled="!visual.asset_id"
                                 >Create switches</button><button
                                     type="button"
-                                    x-show="!preview && visual.kind==='scene' && visual.scene_type!=='dialog'"
+                                    x-show="!preview && visual.kind==='scene'"
                                     @click="toggleDrawing()"
                                     class="btn-secondary"
                                     x-text="drawing?'Cancel drawing':'Draw area'"
@@ -756,6 +757,59 @@
                                                 alt="Selected expression"
                                                 class="h-24 w-24 rounded object-cover object-top"
                                             ></template>
+                                        <fieldset class="space-y-2 rounded border p-3">
+                                            <legend>People in the scene</legend>
+                                            <p class="text-xs">Use the extracted appearance by default. Overrides apply
+                                                to this dialog only; these images appear over the scene image or video.
+                                            </p>
+                                            <template
+                                                x-for="person in visual.hotspots"
+                                                :key="person.id"
+                                            >
+                                                <div class="space-y-2">
+                                                    <label class="flex items-center gap-2"><input
+                                                            type="checkbox"
+                                                            :checked="!!dialogPersonOverride(frame, person)"
+                                                            @change="toggleDialogPerson(frame,person,$event.target.checked)"
+                                                        ><span
+                                                            x-text="person.label + ' — customize scene image'"></span></label>
+                                                    <template x-if="dialogPersonOverride(frame,person)">
+                                                        <div class="flex flex-wrap items-end gap-2">
+                                                            <label class="field">Scene image<select
+                                                                    x-model.number="dialogPersonOverride(frame,person).asset_id"
+                                                                    @change="changed()"
+                                                                >
+                                                                    <option :value="null">Default extracted
+                                                                        image</option><template
+                                                                        x-for="image in assets"
+                                                                        :key="image.id"
+                                                                    >
+                                                                        <option
+                                                                            :value="image.id"
+                                                                            x-text="image.name || ('Image '+image.id)"
+                                                                        ></option>
+                                                                    </template>
+                                                                </select></label>
+                                                            <template
+                                                                x-for="dimension in ['x','y','width','height']"
+                                                                :key="dimension"
+                                                            ><label class="field"><span
+                                                                        x-text="dimension + ' (%)'"></span><input
+                                                                        type="number"
+                                                                        class="!w-24"
+                                                                        :min="['width', 'height'].includes(dimension) ? 0.5 :
+                                                                            0"
+                                                                        max="100"
+                                                                        step="0.5"
+                                                                        :value="Math.round(dialogPersonOverride(frame, person)[
+                                                                            dimension] * 1000) / 10"
+                                                                        @input="setDialogPersonDimension(frame,person,dimension,$event.target.value)"
+                                                                    ></label></template>
+                                                        </div>
+                                                    </template>
+                                                </div>
+                                            </template>
+                                        </fieldset>
                                         <label class="field">Dialog text
                                             <div class="speech-field">
                                                 <textarea
@@ -964,7 +1018,37 @@
                             </div>
                         </template>
                     </div>
-                    <template x-if="hotspot">
+                    <template x-if="hotspot && visual.scene_type==='dialog'">
+                        <fieldset class="flex flex-wrap items-center gap-3 rounded border p-3">
+                            <label class="field">Person name<input
+                                    x-model="hotspot.label"
+                                    @input="changed()"
+                                    maxlength="160"
+                                ></label>
+                            <label class="field">Character<select
+                                    x-model="hotspot.character_id"
+                                    @change="changed()"
+                                >
+                                    <option :value="null">Unassigned</option><template
+                                        x-for="character in characters"
+                                        :key="character.id"
+                                    >
+                                        <option
+                                            :value="character.id"
+                                            x-text="character.name"
+                                        ></option>
+                                    </template>
+                                </select></label>
+                            <button
+                                type="button"
+                                class="btn-secondary"
+                                @click="requestAreaDelete(hotspot.id)"
+                            >Remove person area</button>
+                            <p class="text-xs">Draw around a person, then use Extract people to create their default
+                                scene image and a clean background.</p>
+                        </fieldset>
+                    </template>
+                    <template x-if="hotspot && visual.scene_type!=='dialog'">
                         <div class="rounded-xl border border-stone-200 dark:border-stone-700 p-4 space-y-4">
                             <div class="flex flex-wrap items-center gap-3"><label
                                     class="field min-w-0 w-56 max-w-full"

@@ -180,6 +180,24 @@
                                 ></template></div>
                     </template>
                     <div
+                        class="pointer-events-none absolute inset-0"
+                        style="z-index:3"
+                        aria-hidden="true"
+                    >
+                        <template
+                            x-for="person in dialogScenePeople()"
+                            :key="person.id"
+                        >
+                            <img
+                                :src="person.url"
+                                :style="person.style"
+                                alt=""
+                                class="absolute object-fill"
+                                draggable="false"
+                            >
+                        </template>
+                    </div>
+                    <div
                         class="scene-area-layers"
                         :class="{
                             'scene-fade-in': outgoingScene,

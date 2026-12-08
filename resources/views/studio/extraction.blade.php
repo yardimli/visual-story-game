@@ -5,7 +5,7 @@
 >
     <h2
         class="font-serif text-xl"
-        x-text="extractionMode==='switches'?'Existing switch plans':'Existing collectible plans'"
+        x-text="extractionMode==='characters'?'Existing people plans':(extractionMode==='switches'?'Existing switch plans':'Existing collectible plans')"
     ></h2>
     <p class="mt-2 text-sm">Edit a saved plan for <strong x-text="visual?.name"></strong>, or create a new plan from its
         current image and selected areas.</p>
@@ -68,7 +68,8 @@
             @click="updateExtractionPlan()"
         >Update with new areas</button></div>
 </dialog>
-<dialog @toggle="editorDialogOpen.extractionDialog=$el.open"
+<dialog
+    @toggle="editorDialogOpen.extractionDialog=$el.open"
     x-ref="extractionDialog"
     class="extraction-dialog rounded-xl border border-stone-200 bg-white text-stone-900 shadow-xl dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
     @cancel="if(extractionBusy)$event.preventDefault();else clearInterval(extractionTimer)"
@@ -78,7 +79,7 @@
         <header class="flex shrink-0 items-center justify-between gap-3 border-b p-3 dark:border-stone-700">
             <h2
                 class="font-serif text-xl"
-                x-text="extractionMode==='switches'?'Change state':'Extract collectible items'"
+                x-text="extractionMode==='characters'?'Extract people':(extractionMode==='switches'?'Change state':'Extract collectible items')"
             ></h2><button
                 class="btn-secondary"
                 type="button"
@@ -144,12 +145,24 @@
                     x-show="!currentSwitches.length && !containerSwitches.length"
                     class="text-sm"
                 >Add a Change state area to this scene first.</p>
-                <template x-for="area in containerSwitches" :key="'container-'+area.id">
+                <template
+                    x-for="area in containerSwitches"
+                    :key="'container-' + area.id"
+                >
                     <div class="space-y-3 rounded-lg border p-3">
-                        <h4 class="font-semibold" x-text="area.label"></h4>
-                        <p class="text-sm">This switch is managed by a container plan because it includes separate item layers. Regenerate its changed-state image in that plan, or create a new container plan to rebuild the image with its contents.</p>
-                        <button type="button" class="btn-secondary" :disabled="extractionBusy || extractionRun || containerBusy"
-                            @click="$busy($el, async () => openSwitchContainer(area))">Open container plan</button>
+                        <h4
+                            class="font-semibold"
+                            x-text="area.label"
+                        ></h4>
+                        <p class="text-sm">This switch is managed by a container plan because it includes separate item
+                            layers. Regenerate its changed-state image in that plan, or create a new container plan to
+                            rebuild the image with its contents.</p>
+                        <button
+                            type="button"
+                            class="btn-secondary"
+                            :disabled="extractionBusy || extractionRun || containerBusy"
+                            @click="$busy($el, async () => openSwitchContainer(area))"
+                        >Open container plan</button>
                     </div>
                 </template>
                 <template x-if="extractionBatch && extractionMode==='switches'">
@@ -266,7 +279,7 @@
                 class="space-y-3"
             >
                 <label
-                    x-show="extractionMode==='collectibles'"
+                    x-show="extractionMode!=='switches'"
                     class="field"
                 >Background removal references<select
                         x-model="extractionReferenceMode"
@@ -450,8 +463,9 @@
                         <div class="relative w-full overflow-hidden rounded"><img
                                 loading="lazy"
                                 decoding="async"
-                                :src="editorDialogOpen.extractionDialog ? ($thumbnail(asset(extractionPreview === 'original' ? extractionBatch.source_asset_id : (
-                                    extractionBackground || extractionBatch.source_asset_id))?.url)) : null"
+                                :src="editorDialogOpen.extractionDialog ? ($thumbnail(asset(
+                                    extractionPreview === 'original' ? extractionBatch.source_asset_id : (
+                                        extractionBackground || extractionBatch.source_asset_id))?.url)) : null"
                                 class="block h-auto w-full"
                                 :alt="extractionPreview === 'original' ? 'Original scene preserved' :
                                     'Accepted composition preview'"
@@ -462,7 +476,8 @@
                                     loading="lazy"
                                     decoding="async"
                                     x-show="extractionPreview==='composition'"
-                                    :src="editorDialogOpen.extractionDialog ? ($thumbnail(asset(o.accepted_asset_id)?.url)) : null"
+                                    :src="editorDialogOpen.extractionDialog ? ($thumbnail(asset(o.accepted_asset_id)?.url)) :
+                                        null"
                                     :style="style(o.bounds)"
                                     class="pointer-events-none absolute"
                                     alt="Scene item layer"
@@ -523,7 +538,11 @@
                                 @click="$busy($el, async () => (extractionAction(o,'unaccept')))"
                             >Unaccept and try again</button>
                             <template x-if="extractionBatch.mode==='switches' && o.type==='switch_on'">
-                                <details class="rounded-lg border p-3" x-data="{referencesOpen:false}" @toggle="referencesOpen=$el.open">
+                                <details
+                                    class="rounded-lg border p-3"
+                                    x-data="{ referencesOpen: false }"
+                                    @toggle="referencesOpen=$el.open"
+                                >
                                     <summary class="cursor-pointer text-sm">Choose reference images</summary>
                                     <p class="my-2 text-xs">Image 1 is the original crop. Additional references are
                                         numbered in selection order; use these numbers in your prompt.</p>
@@ -622,7 +641,8 @@
                                                 ><img
                                                         loading="lazy"
                                                         decoding="async"
-                                                        :src="editorDialogOpen.extractionDialog ? ($thumbnail(asset(id)?.url)) : null"
+                                                        :src="editorDialogOpen.extractionDialog ? ($thumbnail(asset(id)
+                                                            ?.url)) : null"
                                                         class="h-32 w-full object-contain"
                                                         alt="Generated candidate"
                                                     ></button><button
@@ -644,7 +664,15 @@
             x-show="extractionBatch"
             class="shrink-0 border-t p-3 dark:border-stone-700"
         >
-            <p class="mb-2 text-xs">Activation updates only the selected v2 areas. Collectibles use a clean background
+            <p
+                x-show="extractionMode==='characters'"
+                class="mb-2 text-xs"
+            >Activation applies the clean background and default people images. Customize their appearances and
+                positions in each dialog.</p>
+            <p
+                x-show="extractionMode!=='characters'"
+                class="mb-2 text-xs"
+            >Activation updates only the selected v2 areas. Collectibles use a clean background
                 and removable layers; switches toggle between local patches. Original full-scene pickup and state-change
                 actions are left unchanged.</p><button
                 type="button"

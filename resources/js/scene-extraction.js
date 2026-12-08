@@ -28,12 +28,16 @@ export function sceneExtraction(options) {
             );
         },
         get containerSwitches() {
-            return (this.visual?.hotspots || []).filter(h => h.action === 'state_v2' && h.is_container && !h.container_parent_id);
+            return (this.visual?.hotspots || []).filter(
+                (h) => h.action === 'state_v2' && h.is_container && !h.container_parent_id,
+            );
         },
         async openSwitchContainer(area) {
             if (!(await this.openContainers(false, area.id))) return;
-            const plan = this.selectedContainerPlans.find(p => p.id === area.container_plan_id) ||
-                this.selectedContainerPlans.find(p => p.stage === 'active') || this.selectedContainerPlans[0];
+            const plan =
+                this.selectedContainerPlans.find((p) => p.id === area.container_plan_id) ||
+                this.selectedContainerPlans.find((p) => p.stage === 'active') ||
+                this.selectedContainerPlans[0];
             this.$refs.extractionDialog.close();
             if (plan) {
                 this.containerPlanId = plan.id;
@@ -185,6 +189,7 @@ export function sceneExtraction(options) {
             }
         },
         async openExtraction(mode = 'collectibles') {
+            if (mode === 'collectibles' && this.visual?.scene_type === 'dialog') mode = 'characters';
             this.extractionMode = mode;
             if (!(await this.flush())) return;
             this.extractionError = '';
@@ -322,7 +327,10 @@ export function sceneExtraction(options) {
         async refreshExtraction(force = false) {
             if ((!force && !this.$refs.extractionDialog?.open) || this.extractionBusy || this.extractionRefreshing)
                 return;
-            if (globalThis.document?.hidden) { this.scheduleExtractionRefresh(); return; }
+            if (globalThis.document?.hidden) {
+                this.scheduleExtractionRefresh();
+                return;
+            }
             this.extractionRefreshing = true;
             try {
                 const query = !force && this.extractionPollVersion ? '?poll_version=' + this.extractionPollVersion : '';

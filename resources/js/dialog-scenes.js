@@ -1,6 +1,24 @@
 // Dialog scenes share normal scene navigation, backgrounds and audio channels.
 export function dialogScenes() {
     return {
+        dialogScenePeople() {
+            const scene = this.displayed;
+            if (scene?.scene_type !== 'dialog') return [];
+            const overrides = this.dialogFrame()?.scene_people || [];
+            return (scene.hotspots || [])
+                .map((person) => {
+                    const override = overrides.find((row) => row.area_id === person.id);
+                    const bounds = override || person.overlay_bounds || person;
+                    const image = this.asset(override?.asset_id || person.overlay_asset_id);
+                    return {
+                        id: person.id,
+                        name: person.label,
+                        url: image?.url,
+                        style: `left:${bounds.x * 100}%;top:${bounds.y * 100}%;width:${bounds.width * 100}%;height:${bounds.height * 100}%`,
+                    };
+                })
+                .filter((person) => person.url);
+        },
         dialogIndex: -1,
         dialogHeld: false,
         dialogVersion: 0,

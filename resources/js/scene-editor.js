@@ -1303,7 +1303,10 @@ export function sceneEditor(options) {
                     delete h.container_plan_id;
                 });
                 (v.actions || []).forEach((a) => (a.id = crypto.randomUUID()));
-                (v.dialog_frames || []).forEach((frame) => (frame.id = crypto.randomUUID()));
+                (v.dialog_frames || []).forEach((frame) => {
+                    frame.id = crypto.randomUUID();
+                    (frame.scene_people || []).forEach((row) => (row.area_id = ids.get(row.area_id)));
+                });
                 this.document.visuals.push(v);
                 this.choose(v.id);
                 this.changed();
@@ -1361,6 +1364,30 @@ export function sceneEditor(options) {
                 if (change.action) this.hotspot.action = change.action;
                 this.changed();
                 return change.object ? object.id : null;
+            },
+            dialogPersonOverride(frame, person) {
+                return frame.scene_people?.find((row) => row.area_id === person.id);
+            },
+            toggleDialogPerson(frame, person, enabled) {
+                frame.scene_people = (frame.scene_people || []).filter((row) => row.area_id !== person.id);
+                if (enabled) {
+                    const bounds = person.overlay_bounds || person;
+                    frame.scene_people.push({
+                        area_id: person.id,
+                        asset_id: null,
+                        x: bounds.x,
+                        y: bounds.y,
+                        width: bounds.width,
+                        height: bounds.height,
+                    });
+                }
+                this.changed();
+            },
+            setDialogPersonDimension(frame, person, key, value) {
+                const row = this.dialogPersonOverride(frame, person);
+                if (!row || value === '') return;
+                row[key] = Math.max(['width', 'height'].includes(key) ? 0.005 : 0, Math.min(1, Number(value) / 100));
+                this.changed();
             },
             dialogParticipants() {
                 const ids = new Set(
@@ -1877,11 +1904,11 @@ export function sceneEditor(options) {
                 if (!this.visual || this.visual.kind !== 'scene' || this.visual.hotspots.length >= 100) return;
                 const h = {
                     id: crypto.randomUUID(),
-                    label: 'Clickable area',
+                    label: this.visual.scene_type === 'dialog' ? 'Person' : 'Clickable area',
                     description: '',
                     animate_hover_text: true,
                     ...rect,
-                    action: 'examine',
+                    action: this.visual.scene_type === 'dialog' ? 'pickup_v2' : 'examine',
                     target_id: null,
                     object_id: null,
                     overlay: false,
@@ -1903,6 +1930,10 @@ export function sceneEditor(options) {
                     area = visual?.hotspots.find((h) => h.id === this.deleteAreaId);
                 if (!area) return;
                 visual.hotspots = visual.hotspots.filter((h) => h.id !== area.id && h.container_parent_id !== area.id);
+                for (const frame of visual.dialog_frames || [])
+                    frame.scene_people = (frame.scene_people || []).filter((row) =>
+                        visual.hotspots.some((h) => h.id === row.area_id),
+                    );
                 for (const h of visual.hotspots) {
                     const c = h.auto_state;
                     if (c?.placements?.some((r) => !visual.hotspots.some((a) => a.id === r.area_id))) {
@@ -2216,6 +2247,7 @@ export function sceneEditor(options) {
                 return !!parent?.is_container && !!parent.overlay && parent.overlay_always !== false;
             },
             editorAreaImage(h) {
+                if (this.visual?.scene_type === 'dialog') return this.asset(h.overlay_asset_id);
                 if (!h.overlay || !this.editorAreaVisible(h)) return null;
                 if (h.action === 'state_v2') {
                     if (h.overlay_always === false) return h.is_container ? this.asset(h.overlay_asset_id) : null;
@@ -2306,7 +2338,6 @@ export function sceneEditor(options) {
                 this.drawing = false;
             },
             toggleDrawing() {
-                if (this.visual?.scene_type === 'dialog') return;
                 if (this.drawing) this.cancelDraw();
                 else {
                     this.drawing = true;
@@ -2314,7 +2345,6 @@ export function sceneEditor(options) {
                 }
             },
             startDraw(e) {
-                if (this.visual?.scene_type === 'dialog') return;
                 if (!this.drawing || this.preview || e.button !== 0) return;
                 this.suppressImageClick = true;
                 e.preventDefault();

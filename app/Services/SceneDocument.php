@@ -47,10 +47,19 @@ class SceneDocument {
    'visuals.*.dialog_layout.characters.*.character_id'=>['required','uuid',\Illuminate\Validation\Rule::exists('story_characters','id')->where('story_id',$story->id)],
    'visuals.*.dialog_layout.characters.*.position'=>'required|in:left,right,none',
    'visuals.*.dialog_frames'=>'sometimes|array|max:200',
-   'visuals.*.dialog_frames.*'=>'array:id,character_id,asset_id,text,sound_id',
+   'visuals.*.dialog_frames.*'=>'array:id,character_id,asset_id,text,sound_id,scene_people',
+   'visuals.*.hotspots.*.character_id'=>['sometimes','nullable','uuid',\Illuminate\Validation\Rule::exists('story_characters','id')->where('story_id',$story->id)],
+   'visuals.*.dialog_frames.*.scene_people'=>'sometimes|array|max:100',
+   'visuals.*.dialog_frames.*.scene_people.*'=>'array:area_id,asset_id,x,y,width,height',
+   'visuals.*.dialog_frames.*.scene_people.*.area_id'=>'required|uuid',
+   'visuals.*.dialog_frames.*.scene_people.*.asset_id'=>['nullable','integer',\Illuminate\Validation\Rule::exists('assets','id')->where('story_id',$story->id)->where(fn($query)=>$query->where('mime','like','image/%'))],
+   'visuals.*.dialog_frames.*.scene_people.*.x'=>'required|numeric|min:0|max:1',
+   'visuals.*.dialog_frames.*.scene_people.*.y'=>'required|numeric|min:0|max:1',
+   'visuals.*.dialog_frames.*.scene_people.*.width'=>'required|numeric|min:0.005|max:1',
+   'visuals.*.dialog_frames.*.scene_people.*.height'=>'required|numeric|min:0.005|max:1',
    'visuals.*.dialog_frames.*.id'=>'required|uuid',
    'visuals.*.dialog_frames.*.character_id'=>['nullable','uuid',\Illuminate\Validation\Rule::exists('story_characters','id')->where('story_id',$story->id)],
-   'visuals.*.dialog_frames.*.asset_id'=>['nullable','integer',\Illuminate\Validation\Rule::exists('assets','id')->where('story_id',$story->id)->where(fn($query)=>$query->where('mime','like','image/%'))],
+   'visuals.*.dialog_frames.*.asset_id'=>['nullable','integer',\Illuminate\Validation\Rule::exists('assets','id')->where('story_id',$story->id)->where(fn($query)=>$query->where(fn($query)=>$query->where('mime','like','image/%')))],
    'visuals.*.dialog_frames.*.text'=>'nullable|string|max:5000',
    'visuals.*.dialog_frames.*.sound_id'=>['nullable','integer',\Illuminate\Validation\Rule::exists('story_sounds','id')->where('story_id',$story->id)],
    'visuals.*.description'=>'sometimes|nullable|string|max:3000','visuals.*.asset_id'=>'nullable|integer','visuals.*.video_prompt'=>'sometimes|nullable|string|max:5000','visuals.*.prompt'=>'nullable|string|max:10000','visuals.*.hotspots'=>'present|array|max:100',
@@ -89,7 +98,7 @@ class SceneDocument {
    'visuals.*.actions.*.flag_effects.*.value'=>'required|boolean',
    'visuals.*.actions'=>'sometimes|array|max:50','visuals.*.actions.*'=>'array:id,label,target_id,flag_effects','visuals.*.actions.*.id'=>'required|uuid','visuals.*.actions.*.label'=>'required|string|max:160','visuals.*.actions.*.target_id'=>'nullable|uuid',
    'visuals.*.hotspots.*.is_container'=>'sometimes|boolean','visuals.*.hotspots.*.container_parent_id'=>'sometimes|uuid','visuals.*.hotspots.*.container_plan_id'=>'sometimes|integer',
-   'visuals.*.hotspots.*'=>'array:action_video_id,action_video_pause_music,changed_unavailable_text,click_behavior,action_preset,action_label,changed_action_label,restart_game,auto_state,visible_when,disabled_when,move_after_examine,is_container,container_parent_id,container_plan_id,container_bounds,id,label,action_sound_id,sound_id,sound_volume,description,x,y,width,height,cursor,action_cursor,initial_empty,placement_enabled,collectible_flag,action,target_id,object_id,state_prompt,state_description,state_description_immediate,state_asset_id,state_flag,overlay,image_size,image_bounds,overlay_bounds,default_bounds,default_overlay_bounds,overlay_asset_id,overlay_alignment,overlay_always,animate_hover_text,show_hover_text,interaction_text,fallback_text,inventory_rules,choices,description_position,target_page_id,target_scene_id,availability_enabled,flag_conditions,required_items,unavailable_text,flag_effects',
+   'visuals.*.hotspots.*'=>'array:character_id,action_video_id,action_video_pause_music,changed_unavailable_text,click_behavior,action_preset,action_label,changed_action_label,restart_game,auto_state,visible_when,disabled_when,move_after_examine,is_container,container_parent_id,container_plan_id,container_bounds,id,label,action_sound_id,sound_id,sound_volume,description,x,y,width,height,cursor,action_cursor,initial_empty,placement_enabled,collectible_flag,action,target_id,object_id,state_prompt,state_description,state_description_immediate,state_asset_id,state_flag,overlay,image_size,image_bounds,overlay_bounds,default_bounds,default_overlay_bounds,overlay_asset_id,overlay_alignment,overlay_always,animate_hover_text,show_hover_text,interaction_text,fallback_text,inventory_rules,choices,description_position,target_page_id,target_scene_id,availability_enabled,flag_conditions,required_items,unavailable_text,flag_effects',
    'visuals.*.hotspots.*.initial_empty'=>'sometimes|boolean',
    'visuals.*.hotspots.*.placement_enabled'=>'sometimes|boolean',
    'visuals.*.hotspots.*.collectible_flag'=>['sometimes','nullable',\Illuminate\Validation\Rule::in(array_column($story->game_flags??[],'key'))],
@@ -146,7 +155,14 @@ class SceneDocument {
    }
    if(($dialogVisual['scene_type']??'normal')==='dialog') {
     if($dialogVisual['kind']!=='scene')$this->invalid('Only scenes can contain dialog.');
-    $dialogVisual['hotspots']=[];$dialogVisual['description']='';
+    $dialogVisual['description']='';
+    foreach($dialogVisual['hotspots'] as &$person){
+     $person=array_intersect_key($person,array_flip(['id','label','character_id','x','y','width','height','overlay_asset_id','overlay_bounds','overlay']));
+     $person+=['action'=>'pickup_v2','description'=>'','target_id'=>null,'object_id'=>null];
+    }unset($person);
+    $personIds=array_column($dialogVisual['hotspots'],'id');
+    foreach($dialogVisual['dialog_frames']??[] as $frame){$ids=array_column($frame['scene_people']??[],'area_id');if(count($ids)!==count(array_unique($ids)))$this->invalid('Each person can have only one override per dialog.');}
+    foreach($dialogVisual['dialog_frames']??[] as $frame)foreach($frame['scene_people']??[] as $override)if(!in_array($override['area_id'],$personIds,true))$this->invalid('A dialog scene person no longer exists.');
     $ids=array_column($dialogVisual['dialog_frames']??[],'id');
     if(count($ids)!==count(array_unique($ids)))$this->invalid('Dialog frame IDs must be unique in a scene.');
    }

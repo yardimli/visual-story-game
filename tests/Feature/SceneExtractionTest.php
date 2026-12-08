@@ -21,6 +21,27 @@ class SceneExtractionTest extends TestCase {
   Cache::put('openrouter.image-endpoints.'.hash('sha256','openai/image'),[['provider_name'=>'OpenAI','provider_tag'=>'openai','supported_parameters'=>['input_references'=>['max'=>4]],'pricing'=>[['billable'=>'output_image','unit'=>'image','cost_usd'=>.05]]]],60);
   return [$u,$s,$p,$data];
  }
+ public function test_dialog_people_extract_and_activate_without_inventory_or_flags():void {
+  [$u,$s,$p,$data]=$this->fixture();$doc=$p->visual_document;$doc['visuals'][0]['scene_type']='dialog';$doc['visuals'][0]['hotspots'][0]['object_id']=null;$p->update(['visual_document'=>$doc]);$data['mode']='characters';
+  $inventory=$s->inventory_document;$flags=$s->game_flags;$inventoryRevision=$s->inventory_revision;
+  $b=$this->postJson(route('extractions.store',[$s,$p]),$data)->assertCreated()->json();
+  $this->assertCount(2,$b['outputs']);$this->assertSame(['background','layer'],array_column($b['outputs'],'type'));$this->assertStringContainsString('person',$b['outputs'][1]['prompt']);
+  $batch=SceneExtraction::findOrFail($b['id']);$outputs=$batch->outputs;foreach($outputs as &$output)$output['accepted_asset_id']=$this->asset($s,true)->id;unset($output);$batch->update(['outputs'=>$outputs]);
+  $this->postJson(route('extractions.activate',[$s,$p,$batch]),['revision'=>$b['revision'],'inventory_revision'=>$b['inventory_revision']])->assertOk();
+  $scene=$p->fresh()->visual_document['visuals'][0];$this->assertSame($outputs[0]['accepted_asset_id'],$scene['asset_id']);$this->assertSame($outputs[1]['accepted_asset_id'],$scene['hotspots'][0]['overlay_asset_id']);$this->assertSame($outputs[1]['bounds'],$scene['hotspots'][0]['overlay_bounds']);
+  $s->refresh();$this->assertSame($inventory,$s->inventory_document);$this->assertSame($flags,$s->game_flags);$this->assertSame($inventoryRevision,$s->inventory_revision);
+  $area=$scene['hotspots'][0];$override=['area_id'=>$area['id'],'asset_id'=>$outputs[1]['accepted_asset_id'],'x'=>.2,'y'=>.1,'width'=>.3,'height'=>.4];
+  $scene['dialog_frames']=[['id'=>(string)Str::uuid(),'text'=>'Hello','scene_people'=>[$override]],['id'=>(string)Str::uuid(),'text'=>'Again','scene_people'=>[$override]]];
+  $validated=app(\App\Services\SceneDocument::class)->validate($s,['visuals'=>[$scene]],$p->id);$this->assertSame($override,$validated['visuals'][0]['dialog_frames'][0]['scene_people'][0]);
+ }
+ public function test_dialog_people_reject_foreign_images_and_unknown_person_overrides():void {
+  [$u,$s,$p,$data]=$this->fixture();$doc=$p->visual_document;$scene=&$doc['visuals'][0];$scene['scene_type']='dialog';
+  $other=Story::create(['user_id'=>$u->id,'title'=>'Other','premise'=>'Other']);$foreign=$this->asset($other);
+  $scene['dialog_frames']=[['id'=>(string)Str::uuid(),'text'=>'Hello','scene_people'=>[['area_id'=>$scene['hotspots'][0]['id'],'asset_id'=>$foreign->id,'x'=>0,'y'=>0,'width'=>.2,'height'=>.3]]]];
+  try {app(\App\Services\SceneDocument::class)->validate($s,$doc,$p->id);$this->fail('Foreign image accepted');}catch(\Illuminate\Validation\ValidationException $e){$this->assertArrayHasKey('visuals.0.dialog_frames.0.scene_people.0.asset_id',$e->errors());}
+  $scene['dialog_frames'][0]['scene_people'][0]['asset_id']=null;$scene['dialog_frames'][0]['scene_people'][0]['area_id']=(string)Str::uuid();
+  $this->expectException(\Illuminate\Validation\ValidationException::class);app(\App\Services\SceneDocument::class)->validate($s,$doc,$p->id);
+ }
  public function test_incremental_update_preserves_existing_outputs_and_only_prepares_new_area():void {
   [$u,$s,$p,$data]=$this->fixture();
   $b=$this->postJson(route('extractions.store',[$s,$p]),$data)->assertCreated()->json();

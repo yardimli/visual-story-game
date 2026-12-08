@@ -10,6 +10,8 @@ class SceneExtractionService {
   $visual=collect($page->visual_document['visuals']??[])->firstWhere('id',$data['visual_id']);
   if(!$visual || $visual['kind']!=='scene' || empty($visual['asset_id']))$this->fail('Choose a scene with an image first.');
   if($page->visual_revision!==$data['revision'])$this->fail('The scene changed. Reload before preparing extraction.');
+  $mode=$data['mode']??'collectibles';
+  if(($mode==='characters') !== (($visual['scene_type']??'normal')==='dialog'))$this->fail('Use people extraction for dialog scenes and collectible or switch extraction for normal scenes.');
   $previous=null;
   if(!empty($data['update_plan_id'])){
    $previous=SceneExtraction::where('story_id',$story->id)->where('story_page_id',$page->id)->where('visual_id',$visual['id'])->where('mode',$data['mode']??'collectibles')->findOrFail($data['update_plan_id']);
@@ -24,7 +26,7 @@ class SceneExtractionService {
    }
   }
   $background=$previous?collect($previous->outputs)->firstWhere('type','background'):null;
-  if($previous && $previous->mode==='collectibles' && empty($background['accepted_asset_id']))$this->fail('Accept the existing clean background before updating with new areas.');
+  if($previous && in_array($previous->mode,['collectibles','characters']) && empty($background['accepted_asset_id']))$this->fail('Accept the existing clean background before updating with new areas.');
   $source=$story->assets()->findOrFail($background['accepted_asset_id']??$visual['asset_id']);
   $bytes=Storage::disk('local')->get($source->path);$info=@getimagesizefromstring($bytes);
   if(!$info || $info[0]*$info[1]>40000000)$this->fail('Use a source image under 40 megapixels.');
@@ -63,6 +65,11 @@ class SceneExtractionService {
      $outputs[]=array_merge($base,['id'=>(string)Str::uuid(),'type'=>'switch_on','source_instructions'=>['state_prompt'=>$h['state_prompt']??'Show it pressed or activated.','state_description'=>$h['state_description']??''],'name'=>$h['label'].' changed state','accepted_asset_id'=>null,'prompt'=>'Edit only the local state of '.$h['label'].' in this cropped reference: '.($h['state_prompt']??'Show it pressed or activated.').'. Preserve the exact framing, dimensions, surrounding background, lighting and perspective. Nothing is removed. Do not change anything outside the mechanism. Output a full rectangular patch with matching edges, not a transparent cutout.']);
      continue;
     }
+    if($mode==='characters'){
+     $removals[]=($selectionIndex+1).'. '.$h['label'];
+     $outputs[]=['id'=>(string)Str::uuid(),'type'=>'layer','name'=>$h['label'].' scene person','area_id'=>$h['id'],'area_bounds'=>array_intersect_key($h,array_flip(['x','y','width','height'])),'bounds'=>$b,'padding'=>$selection['padding']??null,'equal_padding'=>$selection['equal_padding']??true,'references'=>[$asset->id],'versions'=>[],'accepted_asset_id'=>null,'prompt'=>'Extract only the person '.$h['label'].' from this cropped reference. Preserve their identity, face, clothing, exact pose, scale, lighting and placement within the crop. Output a transparent PNG with true alpha. Remove scenery and other people. Keep the exact '.$w.' by '.$height.' canvas framing. Do not center, enlarge or redesign the person.'];
+     continue;
+    }
     $base=['padding'=>$selection['padding']??null,'equal_padding'=>$selection['equal_padding']??true,'area_bounds'=>array_intersect_key($h,array_flip(['x','y','width','height'])),'area_id'=>$h['id'],'object_id'=>$item['id'],'bounds'=>$b,'references'=>[$asset->id],'versions'=>[],'accepted_asset_id'=>null,'initial_empty'=>$empty];
     if(!$empty)$removals[]=(array_search($selection,$data['areas'],true)+1).'. '.$h['label'];
     $outputs[]=array_merge($base,['id'=>(string)Str::uuid(),'type'=>'layer','name'=>$h['label'].' scene layer','prompt'=>'Extract only '.$item['name'].' from this cropped reference. Preserve its exact pose, perspective, scale, placement and lighting within the crop. Output a transparent PNG with true alpha, not a checkerboard or solid background. Remove the surrounding background and unrelated objects, retain natural soft contact shadow only. Keep the exact '.$w.' by '.$height.' canvas framing. Do not center, enlarge or redesign the object.']);
@@ -75,13 +82,13 @@ class SceneExtractionService {
      $outputs[$inventoryIndex]['prompt']='Preserve the identity of '.$item['name'].' from this inventory reference. Render the isolated item centered on transparent PNG with true alpha.';
     }
    }
-   if($mode==='collectibles'){
+   if(in_array($mode,['collectibles','characters'])){
     $png=$this->annotatedPng($image,$info,$data['areas']);
     $path='stories/'.$story->id.'/extraction/'.Str::uuid().'.png';if(!Storage::disk('local')->put($path,$png))$this->fail('Could not save annotated scene.');$paths[]=$path;
     $annotated=Asset::create(['story_id'=>$story->id,'name'=>$visual['name'].' numbered extraction reference','path'=>$path,'mime'=>'image/png','bytes'=>strlen($png),'role'=>'reference']);
     $referenceMode=$data['background_references']??'original_and_annotated';
     $intro=$referenceMode==='annotated_only'?'Edit the supplied annotated scene image. Numbered boxes identify the target objects.':'Edit image 1 (the clean original). Image 2 is an annotated reference only; its numbered boxes identify the target objects.';
-    array_unshift($outputs,['id'=>(string)Str::uuid(),'type'=>'background','name'=>$visual['name'].' clean background','reference_mode'=>$referenceMode,'annotation_areas'=>$data['areas'],'references'=>$referenceMode==='annotated_only'?[$annotated->id]:[$source->id,$annotated->id],'versions'=>[],'accepted_asset_id'=>null,'prompt'=>$intro." Remove ONLY these numbered collectible objects and their shadows:\n".implode("\n",$removals)."\nRemove the objects, not the entire contents of each rectangle. Reconstruct the background naturally behind each removed item. Preserve all other objects, camera, framing, lighting, colors and exact image dimensions. Do not remove furniture or any item not listed. Do not add new objects. The final image must contain no annotation rectangles, numbers or labels; restore the underlying scene wherever annotations appeared."]);
+    array_unshift($outputs,['id'=>(string)Str::uuid(),'type'=>'background','name'=>$visual['name'].' clean background','reference_mode'=>$referenceMode,'annotation_areas'=>$data['areas'],'references'=>$referenceMode==='annotated_only'?[$annotated->id]:[$source->id,$annotated->id],'versions'=>[],'accepted_asset_id'=>null,'prompt'=>$intro." Remove ONLY these numbered subjects and their shadows:\n".implode("\n",$removals)."\nRemove the objects, not the entire contents of each rectangle. Reconstruct the background naturally behind each removed item. Preserve all other objects, camera, framing, lighting, colors and exact image dimensions. Do not remove furniture or any item not listed. Do not add new objects. The final image must contain no annotation rectangles, numbers or labels; restore the underlying scene wherever annotations appeared."]);
    }
    if($mode==='collectibles' && !$removals){$outputs[0]['accepted_asset_id']=$source->id;$outputs[0]['references']=[$source->id];$outputs[0]['prompt']='Preserve this empty background unchanged. No objects need removal.';}
    if($created){
@@ -93,7 +100,7 @@ class SceneExtractionService {
     if($locked->outputs!==$previous->outputs)$this->fail('The saved plan changed. Reopen it before updating.');
     $kept=array_values(array_filter($locked->outputs,fn($o)=>$o['type']!=='background'));
     foreach($kept as &$o)$o['reused']=true;unset($o);
-    if($mode==='collectibles')$outputs[0]['previous_backgrounds']=array_merge(collect($locked->outputs)->firstWhere('type','background')['previous_backgrounds']??[],[array_diff_key(collect($locked->outputs)->firstWhere('type','background'),['previous_backgrounds'=>true])]);
+    if(in_array($mode,['collectibles','characters']))$outputs[0]['previous_backgrounds']=array_merge(collect($locked->outputs)->firstWhere('type','background')['previous_backgrounds']??[],[array_diff_key(collect($locked->outputs)->firstWhere('type','background'),['previous_backgrounds'=>true])]);
     $outputs=array_merge($outputs,$kept);
     $locked->update(['source_asset_id'=>$source->id,'outputs'=>$outputs]);return $locked;
    }
@@ -165,6 +172,10 @@ class SceneExtractionService {
     if(!$s->assets()->whereKey($assetId)->exists())$this->fail('An accepted image is missing.');
     if($output['type']==='background'){$doc['visuals'][$vi]['asset_id']=$assetId;continue;}
     $hi=array_search($output['area_id'],array_column($doc['visuals'][$vi]['hotspots'],'id'),true);
+    if($b->mode==='characters'){
+     if($hi===false || ($doc['visuals'][$vi]['scene_type']??'normal')!=='dialog')$this->fail('The dialog person area was removed.');
+     $h=&$doc['visuals'][$vi]['hotspots'][$hi];$h['overlay_asset_id']=$assetId;$h['overlay_bounds']=$output['bounds'];$h['overlay']=true;unset($h);continue;
+    }
     if($b->mode==='switches'){
      if($hi===false)$this->fail('A switch area was removed.');
      $h=&$doc['visuals'][$vi]['hotspots'][$hi];if($h['action']!=='state_v2')$this->fail('Switch areas must still use Change state v2.');
@@ -188,16 +199,16 @@ class SceneExtractionService {
    }
    $s->game_flags=app(StoryFlags::class)->validate($flags);
    $doc=app(SceneDocument::class)->validate($s,$doc,$p->id);
-   $s->update(['game_flags'=>$s->game_flags,'flags_revision'=>$s->flags_revision+1]+($b->mode==='switches'?[]:['inventory_document'=>$inventory,'inventory_revision'=>$s->inventory_revision+1]));
+   if($b->mode!=='characters')$s->update(['game_flags'=>$s->game_flags,'flags_revision'=>$s->flags_revision+1]+($b->mode==='switches'?[]:['inventory_document'=>$inventory,'inventory_revision'=>$s->inventory_revision+1]));
    $p->update(['visual_document'=>$doc,'visual_revision'=>$p->visual_revision+1]);$b->update(['applied_at'=>now()]);
    $details=[];
    foreach($b->outputs as $output){
     if($output['type']==='background'){$details[]='Clean scene background applied.';continue;}
     if(!in_array($output['type'],['layer','switch_on']))continue;
     $area=collect($doc['visuals'][$vi]['hotspots'])->firstWhere('id',$output['area_id']);
-    $details[]=$area['label'].($b->mode==='switches'?': original and changed-state images applied; clicking toggles the local state.':': removable scene layer and Inventory image applied; picking it up hides the layer.');
+    $details[]=$area['label'].($b->mode==='characters'?': default scene person applied.':($b->mode==='switches'?': original and changed-state images applied; clicking toggles the local state.':': removable scene layer and Inventory image applied; picking it up hides the layer.'));
    }
-   return $s->messages()->create(['role'=>'assistant','content'=>($b->mode==='switches'?'Switches':'Collectible extraction').' applied to Page '.$p->position.' - '.$p->title.' / '.$doc['visuals'][$vi]['name'].".\n\n".implode("\n",array_map(fn($line)=>'- '.$line,$details))]);
+   return $s->messages()->create(['role'=>'assistant','content'=>($b->mode==='characters'?'People extraction':($b->mode==='switches'?'Switches':'Collectible extraction')).' applied to Page '.$p->position.' - '.$p->title.' / '.$doc['visuals'][$vi]['name'].".\n\n".implode("\n",array_map(fn($line)=>'- '.$line,$details))]);
   });
  }
 }
