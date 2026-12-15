@@ -1,23 +1,27 @@
-"""Pull video jobs, run a registered ComfyUI workflow, and upload the MP4.
+"""Pull image and video jobs, run a registered ComfyUI workflow, and upload the result.
 
 The journal is written before submission. An uncertain submission is reconciled
 against ComfyUI's queue/history; it is never automatically submitted twice.
 """
 
+import base64
 import copy
 from datetime import datetime, timezone
 import hashlib
 import json
 import logging
 import os
+import re
 from pathlib import Path
 import time
 import uuid
 
 import requests
 from dotenv import load_dotenv
-from requests_toolbelt.multipart.encoder import MultipartEncoder
+import boto3
+from botocore.exceptions import BotoCoreError, ClientError
 import websocket
+from image_workflow import MODELS, build_image
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / "worker" / "state"
@@ -115,13 +119,13 @@ def find_prompt(job_id, queue, history):
     return None
 
 
-def output_video(history, output_node):
+def output_video(history, output_node, extension=".mp4"):
     output = history.get("outputs", {}).get(output_node, {})
     for values in output.values():
         if not isinstance(values, list):
             continue
         for item in values:
-            if isinstance(item, dict) and str(item.get("filename", "")).lower().endswith(".mp4"):
+            if isinstance(item, dict) and str(item.get("filename", "")).lower().endswith(extension):
                 return {key: item[key] for key in ["filename", "subfolder", "type"] if key in item}
     return None
 
@@ -129,6 +133,20 @@ def output_video(history, output_node):
 class Worker:
     def __init__(self):
         load_dotenv(ROOT / "worker" / ".env")
+        required = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_DEFAULT_REGION",
+                    "AWS_BUCKET", "AWS_BUCKET_FOLDER")
+        missing = [key for key in required if not os.getenv(key, "").strip()]
+        if missing:
+            raise ValueError("Missing S3 settings in worker/.env: " + ", ".join(missing))
+        self.bucket = os.environ["AWS_BUCKET"].strip()
+        self.folder = os.environ["AWS_BUCKET_FOLDER"].strip().strip("/")
+        if any(part in (".", "..") or not re.fullmatch(r"[a-zA-Z0-9._ -]+", part)
+               for part in self.folder.split("/")):
+            raise ValueError("Invalid AWS_BUCKET_FOLDER.")
+        self.s3 = boto3.client("s3", region_name=os.environ["AWS_DEFAULT_REGION"],
+                               aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+                               aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+                               aws_session_token=os.getenv("AWS_SESSION_TOKEN") or None)
         self.server = os.environ["VIDEO_SERVER_URL"].rstrip("/") + "/api/video/worker"
         if not self.server.startswith("https://"):
             raise ValueError("VIDEO_SERVER_URL must use HTTPS.")
@@ -142,6 +160,7 @@ class Worker:
                 or "VisualStoryGame-VideoWorker/1.0",
         })
         self.engines = json.loads((ROOT / "comfyui" / "engines.json").read_text(encoding="utf-8"))
+        self.engines.update(MODELS)
         STATE.mkdir(parents=True, exist_ok=True)
         self.journal = STATE / "active.json"
         self.state = json.loads(self.journal.read_text()) if self.journal.exists() else None
@@ -230,10 +249,16 @@ class Worker:
         engine = self.engines[job["engine"]]
         if job["engine_version"] != engine["version"]:
             raise WorkflowError("Engine version mismatch. Update this repository clone.")
-        first = self.upload_frame("first")
+        first = None if job["engine"] in MODELS else self.upload_frame("first")
         last = self.upload_frame("last") if job["has_last_frame"] else None
         references = [self.upload_frame(f"reference_{index}") for index in range(job.get("reference_count", 0))]
-        graph = build_workflow(engine, job, first, last, self.comfy_get("/object_info"), references)
+        if job["engine"] in MODELS:
+            try:
+                graph = build_image(job, references)
+            except (ValueError, KeyError, TypeError) as exc:
+                raise WorkflowError(f"Invalid image workflow: {exc}") from exc
+        else:
+            graph = build_workflow(engine, job, first, last, self.comfy_get("/object_info"), references)
         self.heartbeat("submitting")
         self.state["submission_attempted"] = True
         self.save()
@@ -251,6 +276,9 @@ class Worker:
     def run_job(self):
         job = self.state["job"]
         if self.heartbeat(self.state.get("status", "claimed") if self.state.get("status") != "cancelling" else "claimed") in ["cancelled", "completed", "failed"]:
+            return
+        if self.state.get("uploaded_sha256"):
+            self.notify_complete()
             return
         if not self.state.get("prompt_id"):
             self.submit()
@@ -294,9 +322,13 @@ class Worker:
                     if status.get("status_str") == "error":
                         raise WorkflowError("ComfyUI execution failed: " + json.dumps(status.get("messages", []))[:3000])
                     if status.get("completed"):
-                        output = output_video(history, self.engines[job["engine"]]["bindings"]["output"]["node"])
+                        if job["engine"] in MODELS:
+                            node = MODELS[job["engine"]]["outputNode"]
+                            output = output_video(history, node, ".png")
+                        else:
+                            output = output_video(history, self.engines[job["engine"]]["bindings"]["output"]["node"])
                         if not output:
-                            raise WorkflowError("ComfyUI finished without an MP4 output from the configured output node.")
+                            raise WorkflowError("ComfyUI finished without the expected output from the configured output node.")
                         self.finish(output)
                         return
                 queue = self.comfy_get("/queue")
@@ -320,7 +352,8 @@ class Worker:
         job = self.state["job"]
         if self.heartbeat("uploading", 99) in ["completed", "failed"]:
             return
-        path = STATE / (job["id"] + ".mp4")
+        extension, mime = (".png", "image/png") if job["engine"] in MODELS else (".mp4", "video/mp4")
+        path = STATE / (job["id"] + extension)
         with requests.get(self.comfy + "/view", params=output, stream=True, timeout=120) as response:
             response.raise_for_status()
             digest = hashlib.sha256()
@@ -328,12 +361,29 @@ class Worker:
                 for chunk in response.iter_content(1024 * 1024):
                     stream.write(chunk)
                     digest.update(chunk)
-        self.heartbeat("uploading", 99)
-        with path.open("rb") as stream:
-            multipart = MultipartEncoder(fields={"sha256": digest.hexdigest(), "video": ("result.mp4", stream, "video/mp4")})
-            self.api("POST", f"/{job['id']}/complete", data=multipart, headers={"Content-Type": multipart.content_type})
-        path.unlink(missing_ok=True)
-        LOG.info("Completed video %s", job["id"])
+        try:
+            if self.heartbeat("uploading", 99) in ["completed", "failed"]:
+                return
+            limit = (64 if extension == ".png" else 512) * 1024**2
+            if not 0 < path.stat().st_size <= limit:
+                raise WorkflowError("Output is empty or exceeds the transfer limit.")
+            with path.open("rb") as stream:
+                self.s3.put_object(Bucket=self.bucket, Key=f"{self.folder}/{digest.hexdigest()}{extension}",
+                                   Body=stream, ContentType=mime,
+                                   ChecksumSHA256=base64.b64encode(digest.digest()).decode("ascii"))
+            self.state["uploaded_sha256"] = digest.hexdigest()
+            self.save()
+        finally:
+            path.unlink(missing_ok=True)
+        self.notify_complete()
+
+    def notify_complete(self):
+        # A slow CloudFront fetch can outlive the request. Resume from the journal
+        # without fetching ComfyUI history or uploading the same render again.
+        job_id = self.state["job"]["id"]
+        self.api("POST", f"/{job_id}/complete",
+                 json={"transfer": "s3", "sha256": self.state["uploaded_sha256"]})
+        LOG.info("Completed render %s", job_id)
 
     def run(self):
         while True:
@@ -361,6 +411,9 @@ class Worker:
                         LOG.info("Cancelled video %s", self.state["job"]["id"])
                 self.journal.unlink(missing_ok=True)
                 self.state = None
+            except (BotoCoreError, ClientError) as error:
+                LOG.warning("S3 upload failed (%s); retaining job for retry.", type(error).__name__)
+                time.sleep(15)
             except (requests.RequestException, OSError, ValueError) as error:
                 LOG.warning("Connection or response problem; retaining job and retrying: %s", error)
                 time.sleep(10)

@@ -52,6 +52,7 @@ export function imagePriceLabel(line) {
 }
 
 export function imageModelLabel(model) {
+    if (model.resolutions && model.workflow) return model.name;
     if (!model.imageEndpoints) return `${model.name} (loading prices…)`;
     const lines = model.imageEndpoints.flatMap((e) => e.pricing || []);
     const groups = new Map();

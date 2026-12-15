@@ -3,6 +3,7 @@ namespace App\Http\Controllers;
 use App\Models\{Story,StoryPage,ImageGeneration,Asset};
 use App\Services\{SceneDocument,OpenRouter,LlmBudget,ImagePricing};
 use App\Jobs\GenerateSceneImage;
+use App\Services\ComfyImages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -45,7 +46,7 @@ class SceneController extends Controller {
   }
   return response()->json(['dialog_settings'=>$story->dialog_settings??[],'characters'=>app(\App\Services\CharacterLibrary::class)->present($story),'remaining'=>$r->user()->availableCredit()/1000000,'page_id'=>$page->id,'container_plans'=>\App\Models\ContainerPlan::where('story_page_id',$page->id)->get(['id','visual_id','area_id','name','stage']),'game_flags'=>$story->game_flags??[],'unavailable_timeout_ms'=>(int)($story->unavailable_timeout_ms??1000),'unavailable_text'=>$story->fresh()->unavailable_text,'ui_theme'=>app(\App\Services\GuiThemes::class)->forStory($story),'cursor_tooltips'=>$story->cursor_tooltips??[],'image_categories'=>\App\Http\Controllers\ImageCategoryController::categories($story),'image_order'=>$story->image_order??[],'inventory_items'=>$story->inventory_document['visuals']??[],'preview_pages'=>$story->pages()->get(['id','position','title','visual_document'])->map(fn($p)=>['id'=>$p->id,'position'=>$p->position,'images_url'=>route('visuals.show',[$story,$p]),'title'=>$p->title,'visuals'=>$p->visual_document['visuals']??[]]),'document'=>$page->visual_document??['visuals'=>[]],'revision'=>$page->visual_revision,
    'assets'=>Asset::withGenerationNames($story->assets()->latest()->get(),$story->id)->map(fn($a)=>['id'=>$a->id,'name'=>$a->name,'caption'=>$a->caption,'url'=>route('assets.show',$a),'role'=>$a->role,'page_ids'=>array_values(array_unique($assetPages[$a->id]??[])),'archived'=>!!$a->archived_at,'update_url'=>route('assets.update',$a),'uses'=>$uses[$a->id]??[],'plan_references'=>$planReferences[$a->id]??[]]),
-   'jobs'=>ImageGeneration::where('story_id',$story->id)->latest('id')->get(['id','story_page_id','visual_id','name','category','kind','status','error','asset_ids','created_at','started_at','payload','references'])->map(fn($j)=>['id'=>$j->id,'page_id'=>$j->story_page_id,'visual_id'=>$j->visual_id,'name'=>$j->name,'category'=>$j->category??$imageCategories[$j->id]??($j->kind==='object'?'inventory':'scene'),'status'=>$j->status,'error'=>$j->error,'asset_ids'=>$j->asset_ids,'created_at'=>$j->created_at,'started_at'=>$j->started_at,'composition'=>$j->payload['_composition']??null,'uploaded'=>(bool)($j->payload['_uploaded']??false),'prompt'=>$j->payload['_base_prompt']??$j->payload['prompt']??'','model'=>$j->payload['model']??'','video_prompt'=>$j->payload['_video_prompt']??'','references'=>array_column($j->references??[],'id'),'settings'=>array_intersect_key($j->payload??[],array_flip(['quality','resolution','aspect_ratio','background'])),'retry_url'=>route('images.retry',[$story,$page,$j])])]);
+   'jobs'=>ImageGeneration::where('story_id',$story->id)->latest('id')->get(['id','story_page_id','visual_id','name','category','kind','status','error','asset_ids','created_at','started_at','payload','references'])->map(fn($j)=>['id'=>$j->id,'page_id'=>$j->story_page_id,'visual_id'=>$j->visual_id,'name'=>$j->name,'category'=>$j->category??$imageCategories[$j->id]??($j->kind==='object'?'inventory':'scene'),'status'=>$j->status,'error'=>$j->error,'asset_ids'=>$j->asset_ids,'created_at'=>$j->created_at,'started_at'=>$j->started_at,'composition'=>$j->payload['_composition']??null,'uploaded'=>(bool)($j->payload['_uploaded']??false),'prompt'=>$j->payload['_base_prompt']??$j->payload['prompt']??'','model'=>$j->payload['model']??'','video_prompt'=>$j->payload['_video_prompt']??'','references'=>array_column($j->references??[],'id'),'settings'=>array_intersect_key($j->payload??[],array_flip(['quality','resolution','aspect_ratio','background','enhancer'])),'retry_url'=>route('images.retry',[$story,$page,$j])])]);
  }
  public function deleteDraft(Request $r,Story $story,ImageGeneration $image) {
   abort_unless($story->user_id===$r->user()->id && $image->story_id===$story->id && $image->user_id===$r->user()->id,404);
@@ -128,7 +129,7 @@ class SceneController extends Controller {
   if($image->status!=='failed')throw ValidationException::withMessages(['image'=>'Only failed image requests can be retried.']);
   $data=$r->validate(['request_key'=>'required|game_id']);
   $r->merge(['request_key'=>$data['request_key'],'name'=>$image->payload['_asset_name']??$image->name,'revision'=>$page->visual_revision,'visual_id'=>$image->visual_id,'model'=>$image->payload['model']??'',
-   'references'=>array_column($image->references??[],'id'),'settings'=>array_intersect_key($image->payload,array_flip(['quality','resolution','aspect_ratio','background']))]);
+   'references'=>array_column($image->references??[],'id'),'settings'=>array_intersect_key($image->payload,array_flip(['quality','resolution','aspect_ratio','background','enhancer']))]);
   return $this->submit($r,$story,$page,$router,$image);
  }
  public function generate(Request $r,Story $story,StoryPage $page,OpenRouter $router) {
@@ -136,22 +137,28 @@ class SceneController extends Controller {
  }
  private function submit(Request $r,Story $story,StoryPage $page,OpenRouter $router,?ImageGeneration $retry=null) {
   $this->owner($r,$story,$page);
-  $d=$r->validate(['name'=>'nullable|string|max:160','revision'=>'required|integer','visual_id'=>'nullable|game_id','draft_id'=>'nullable|integer','request_key'=>'required|game_id','model'=>'required|string|max:200','references'=>'present|array|max:16','references.*'=>'integer|distinct','settings'=>'present|array:quality,resolution,aspect_ratio,background','settings.*'=>'string|max:50']);
-  if(!$r->user()->openrouter_key && !config('story.openrouter_key')) throw ValidationException::withMessages(['key'=>'Image generation is not configured. Add a personal OpenRouter key in AI settings.']);
-  if(!$r->user()->openrouter_key && $r->user()->llm_spent>=$r->user()->creditTotal()) throw ValidationException::withMessages(['key'=>'Your AI credits have been used. Add your own OpenRouter key in AI settings to continue.']);
-  $endpoints=$router->imageEndpoints($d['model']);
-  if(!$endpoints) throw ValidationException::withMessages(['model'=>'No image endpoints are available.']);
-  foreach($endpoints as $endpoint) {
-   $caps=$endpoint['supported_parameters']??[];
-   foreach($d['settings'] as $key=>$value) if(($caps[$key]['type']??'')!=='enum' || !in_array($value,$caps[$key]['values']??[],true)) throw ValidationException::withMessages(['settings'=>'Choose settings supported across this model’s available providers.']);
-   if(count($d['references'])>($caps['input_references']['max']??0)) throw ValidationException::withMessages(['references'=>'This model does not support that many references across its available providers.']);
+  $d=$r->validate(['name'=>'nullable|string|max:160','revision'=>'required|integer','visual_id'=>'nullable|game_id','draft_id'=>'nullable|integer','request_key'=>'required|game_id','model'=>'required|string|max:200','references'=>'present|array|max:16','references.*'=>'integer|distinct','settings'=>'present|array:quality,resolution,aspect_ratio,background,enhancer','settings.*'=>'string|max:50']);
+  $comfy=ComfyImages::model($d['model']);
+  if($comfy){
+   $d['settings']=ComfyImages::settings($d['model'],$d['settings'],count($d['references']));
+   $pricing=[];
+  }else{
+   if(!$r->user()->openrouter_key && !config('story.openrouter_key')) throw ValidationException::withMessages(['key'=>'Image generation is not configured. Add a personal OpenRouter key in AI settings.']);
+   if(!$r->user()->openrouter_key && $r->user()->llm_spent>=$r->user()->creditTotal()) throw ValidationException::withMessages(['key'=>'Your AI credits have been used. Add your own OpenRouter key in AI settings to continue.']);
+   $endpoints=$router->imageEndpoints($d['model']);
+   if(!$endpoints) throw ValidationException::withMessages(['model'=>'No image endpoints are available.']);
+   foreach($endpoints as $endpoint) {
+    $caps=$endpoint['supported_parameters']??[];
+    foreach($d['settings'] as $key=>$value) if(($caps[$key]['type']??'')!=='enum' || !in_array($value,$caps[$key]['values']??[],true)) throw ValidationException::withMessages(['settings'=>'Choose settings supported across this model’s available providers.']);
+    if(count($d['references'])>($caps['input_references']['max']??0)) throw ValidationException::withMessages(['references'=>'This model does not support that many references across its available providers.']);
+   }
+   $pricing=['endpoints'=>array_map(fn($e)=>array_intersect_key($e,array_flip(['provider_tag','provider_name','provider_slug','pricing'])),$endpoints)];
   }
-  $pricing=['endpoints'=>array_map(fn($e)=>array_intersect_key($e,array_flip(['provider_tag','provider_name','provider_slug','pricing'])),$endpoints)];
   $refs=[];$bytes=0;
   foreach($d['references'] as $id) {$asset=$story->assets()->findOrFail($id);$bytes+=$asset->bytes;$ref=$asset->only(['id','path','mime','bytes']);$size=@getimagesize(\Illuminate\Support\Facades\Storage::disk('local')->path($asset->path));if($size){$ref['width']=$size[0];$ref['height']=$size[1];}$refs[]=$ref;}
-  if($bytes>30*1024*1024) throw ValidationException::withMessages(['references'=>'Keep reference images under 30 MB combined.']);
+  if(!$comfy && $bytes>30*1024*1024) throw ValidationException::withMessages(['references'=>'Keep reference images under 30 MB combined.']);
   try{app(\App\Services\ImageStorage::class)->prepare($story->id);}catch(\RuntimeException $e){throw ValidationException::withMessages(['storage'=>$e->getMessage()]);}
-  $job=DB::transaction(function() use($r,$story,$page,$d,$refs,$pricing,$retry) {
+  $job=DB::transaction(function() use($r,$story,$page,$d,$refs,$pricing,$retry,$comfy) {
    $p=StoryPage::whereKey($page->id)->lockForUpdate()->firstOrFail();
    if(!$retry && $p->visual_revision!==(int)$d['revision']) throw ValidationException::withMessages(['revision'=>'Scene changed. Reload before generating.']);
    if($retry){
@@ -165,17 +172,21 @@ class SceneController extends Controller {
    if(!$visual || !filled($visual['prompt']??'')) throw ValidationException::withMessages(['prompt'=>'Write and save a prompt for this visual first.']);
    $basePrompt=$retry?($retry->payload['_base_prompt']??$visual['prompt']):$visual['prompt'];
    if(!$retry)$visual['prompt'] .= app(\App\Services\CharacterLibrary::class)->referenceInstructions($story, array_column($refs,'id'));
-   $reserve=$r->user()->openrouter_key?0:app(ImagePricing::class)->quote($pricing,$d['settings'],$visual['prompt'],$refs);
-   $ledger=app(LlmBudget::class)->reserve($r->user(),$story,$d['request_key'],$d['model'],$reserve);
-   $ledger->update(['pricing_snapshot'=>$pricing]);
-   $values=['category'=>$retry?->category??$draft?->category,'status'=>'queued','llm_request_id'=>$ledger->id,'user_id'=>$r->user()->id,'story_id'=>$story->id,'story_page_id'=>$page->id,'visual_id'=>$visual['id'],'name'=>$d['name']??$visual['name'],'kind'=>$visual['kind'],'request_key'=>$d['request_key'],
+   $ledger=null;
+   if(!$comfy){
+    $reserve=$r->user()->openrouter_key?0:app(ImagePricing::class)->quote($pricing,$d['settings'],$visual['prompt'],$refs);
+    $ledger=app(LlmBudget::class)->reserve($r->user(),$story,$d['request_key'],$d['model'],$reserve);
+    $ledger->update(['pricing_snapshot'=>$pricing]);
+   }
+   $values=['category'=>$retry?->category??$draft?->category,'status'=>'queued','llm_request_id'=>$ledger?->id,'user_id'=>$r->user()->id,'story_id'=>$story->id,'story_page_id'=>$page->id,'visual_id'=>$visual['id'],'name'=>$d['name']??$visual['name'],'kind'=>$visual['kind'],'request_key'=>$d['request_key'],
     'payload'=>array_merge(['model'=>$d['model'],'prompt'=>$visual['prompt'],'_base_prompt'=>$basePrompt],$d['settings'],!empty($d['name'])?['_asset_name'=>$d['name']]:[]), 'references'=>$refs,'pricing'=>$pricing];
    if($retry && isset($retry->payload['_video_prompt']))$values['payload']['_video_prompt']=$retry->payload['_video_prompt'];
    if($retry){
     // Keep the same library entry, title, page, prompt/settings and reference snapshot.
-    $retry->update(['status'=>'queued','llm_request_id'=>$ledger->id,'request_key'=>$d['request_key'],'pricing'=>$pricing,'started_at'=>null,'error'=>null,'usage'=>null]);
+    $retry->update(['status'=>'queued','llm_request_id'=>$ledger?->id,'request_key'=>$d['request_key'],'pricing'=>$pricing,'started_at'=>null,'error'=>null,'usage'=>null]);
     $job=$retry;
    }elseif($draft){$values['payload']['_video_prompt']=$draft->payload['_video_prompt']??'';$draft->update($values);$job=$draft;}else $job=ImageGeneration::create($values);
+   if($comfy){ComfyImages::queue($job);return $job;}
    GenerateSceneImage::dispatch($job->id)->onConnection('database')->onQueue('images')->afterCommit();return $job;
   });
   return response()->json(['id'=>$job->id,'status'=>$job->status],202);

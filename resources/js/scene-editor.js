@@ -8,6 +8,7 @@ import { containerPlans, containerVisible, containerGeometry } from './container
 import { GameAudio } from './story-audio.js';
 import { sceneExtraction } from './scene-extraction.js';
 import { scenePalette } from './scene-colors.js';
+import { comfyModels, comfyDefaults, resizeReference } from './comfy-images.js';
 import { imageCatalog } from './image-catalog.js';
 import { notify, watchNotices } from './toasts.js';
 import {
@@ -387,7 +388,8 @@ export function sceneEditor(options) {
                     this.inventoryItems = JSON.parse(JSON.stringify(e.detail));
                 };
                 window.addEventListener('vsg-inventory', this.inventoryListener);
-                this.model = rememberedModel('vsg-image-model', options.model || '');
+                this.model = (this.generationMode && rememberedModel('vsg-comfy-image')) ||
+                    rememberedModel('vsg-image-model', options.model || '');
                 this.unload = (e) => {
                     if (this.dirty || this.saving) {
                         e.preventDefault();
@@ -449,12 +451,19 @@ export function sceneEditor(options) {
                     this.$nextTick(() => this.preparePreview());
                 }
                 try {
-                    this.models = selectableModels((await imageCatalog()).models, 'image');
+                    const local = this.generationMode ? comfyModels : [];
+                    this.models = local;
+                    const catalog = await imageCatalog().catch((error) => {
+                        if (!local.length) throw error;
+                        this.error = 'OpenRouter catalog unavailable. ComfyUI models are available.';
+                        return { models: [] };
+                    });
+                    this.models = [...local, ...selectableModels(catalog.models, 'image')];
                     if (!this.models.some((m) => m.id === this.model)) this.model = '';
                     if (this.model) {
                         const settings = { ...this.settings };
                         await this.loadEndpoints();
-                        this.settings = settings;
+                        this.settings = { ...this.settings, ...settings };
                     }
                 } catch (e) {
                     this.error =
@@ -591,6 +600,12 @@ export function sceneEditor(options) {
                 }
             },
 
+            get comfy() {
+                return comfyModels.find((m) => m.id === this.model);
+            },
+            get referenceLimit() {
+                return this.comfy ? (this.comfy.edit ? 4 : 0) : 16;
+            },
             get endpoint() {
                 if (!this.endpoints.length) return null;
                 const supported_parameters = {};
@@ -644,8 +659,15 @@ export function sceneEditor(options) {
                 this.uploading = true;
                 this.error = '';
                 try {
+                    let files = [...input.files];
+                    if (role === 'reference' && this.comfy) {
+                        if (files.length + this.references.length > this.referenceLimit)
+                            throw new Error('Choose up to four images including character views.');
+                        for (const [index, file] of files.entries())
+                            files[index] = await resizeReference(file, this.comfy);
+                    }
                     await uploadImages({
-                        files: input.files,
+                        files,
                         url: options.upload,
                         model: rememberedModel('vsg-writing-model', options.writingModel || ''),
                         role,
@@ -993,7 +1015,7 @@ export function sceneEditor(options) {
                     prompt: this.generationInput.prompt,
                     video_prompt: this.generationInput.video_prompt,
                     model: this.model,
-                    references: this.references.map(Number),
+                    references: this.referenceLimit ? this.references.map(Number) : [],
                     settings: Object.fromEntries(Object.entries(this.settings).filter(([, v]) => v)),
                 };
             },
@@ -1006,7 +1028,7 @@ export function sceneEditor(options) {
                 this.generationInput = { prompt: job.prompt || '', video_prompt: job.video_prompt || '' };
                 this.model = job.model || this.model;
                 this.endpoints = this.models.find((m) => m.id === this.model)?.imageEndpoints || [];
-                this.settings = { ...(job.settings || {}) };
+                this.settings = { ...comfyDefaults(this.model), ...(job.settings || {}) };
                 this.references = [
                     ...new Set([...(job.references || []), ...(job.uploaded ? job.asset_ids || [] : [])].map(String)),
                 ];
@@ -1837,9 +1859,10 @@ export function sceneEditor(options) {
                     window.dispatchEvent(new CustomEvent('vsg-credit', { detail: data.remaining }));
             },
             async loadEndpoints() {
-                rememberModel('vsg-image-model', this.model);
+                if (this.generationMode) rememberModel('vsg-comfy-image', this.comfy ? this.model : '');
+                if (!this.comfy) rememberModel('vsg-image-model', this.model);
                 this.endpoints = [];
-                this.settings = {};
+                this.settings = comfyDefaults(this.model);
                 if (!this.model) return;
                 const selected = this.model;
                 try {
@@ -1862,6 +1885,8 @@ export function sceneEditor(options) {
                 try {
                     if (window.vsgAutosave && !(await window.vsgAutosave.flush())) return;
                     if (!(await this.flush()) || !this.visual) return;
+                    if (this.comfy && !this.generationName.trim())
+                        this.generationName = this.visual.prompt.trim().slice(0, 60);
                     if (!this.generationName.trim() && options.nameUrl) {
                         const writingModel = rememberedModel('vsg-writing-model', options.writingModel || '');
                         if (!writingModel)
@@ -1904,7 +1929,7 @@ export function sceneEditor(options) {
                         draft_id: draftId || undefined,
                         request_key: this.requestKey,
                         model: this.model,
-                        references: this.references.map(Number),
+                        references: this.referenceLimit ? this.references.map(Number) : [],
                         settings: Object.fromEntries(Object.entries(this.settings).filter(([, v]) => v)),
                     });
                     accepted = true;

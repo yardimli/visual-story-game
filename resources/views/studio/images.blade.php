@@ -123,7 +123,7 @@
                                                 :value="String(view.asset_id)"
                                                 x-model="references"
                                                 @change="changed()"
-                                                :disabled="generating"
+                                                :disabled="generating || (references.length >= referenceLimit && !references.includes(String(view.asset_id)))"
                                             ><span x-text="view.label"></span></span></label>
                                 </template></div>
                         </section>
@@ -574,7 +574,7 @@
                                 multiple
                                 accept="image/png,image/jpeg,image/webp"
                                 @change="uploadReferences($event.target)"
-                                :disabled="uploading || generating"
+                                :disabled="uploading || generating || references.length >= referenceLimit"
                             >
                             <p
                                 role="status"
@@ -587,8 +587,7 @@
                                     aria-hidden="true"
                                 ></span><span x-text="libraryUploadProgress"></span></p><span
                                 class="text-xs font-normal text-stone-500"
-                            >Up to 8 images, 10 MB
-                                each.</span>
+                                x-text="comfy ? 'Up to four including character views. Large images resize before upload.' : 'Up to 8 images, 10 MB each.'"></span>
                         </label>
 
                         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3"><template
@@ -616,6 +615,7 @@
                                             type="checkbox"
                                             :value="String(a.id)"
                                             x-model="references"
+                                            :disabled="references.length >= referenceLimit && !references.includes(String(a.id))"
                                             @change="changed()"
                                             class="mt-0.5 shrink-0"
                                         ><span

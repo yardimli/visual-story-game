@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\VideoGeneration;
 use App\Services\VideoFiles;
+use App\Services\CloudFrontOutputs;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -34,7 +35,12 @@ class VideoWorkerController extends Controller
                     'worker_id' => $data['worker_id'], 'claim_key' => (string) Str::uuid(), 'heartbeat_at' => now()]);
             }
 
-            return response()->json($job->presentation() + ['claim_key' => $job->claim_key]);
+            $claim = $job->presentation() + ['claim_key' => $job->claim_key];
+            if (($job->parameters['aspect_ratio'] ?? null) === 'Source' && isset($job->reference_paths[0])) {
+                $size = getimagesize(Storage::disk('local')->path($job->reference_paths[0]));
+                $claim['source_size'] = [$size[0], $size[1]];
+            }
+            return response()->json($claim);
         });
     }
 
@@ -84,6 +90,7 @@ class VideoWorkerController extends Controller
                 $data['started_at'] ??= now();
             }
             $job->update(array_filter($data, fn ($v) => $v !== null) + ['heartbeat_at' => now()]);
+            \App\Services\ComfyImages::syncStatus($job);
 
             return response()->json($job->presentation());
         });
@@ -96,6 +103,12 @@ class VideoWorkerController extends Controller
             return response()->json($video->presentation());
         }
         abort_if(in_array($video->status, ['failed', 'cancelling', 'cancelled']), 409, 'This job has failed.');
+        if ($request->input('transfer') === 's3') {
+            $data = $request->validate(['sha256' => 'required|string|regex:/^[a-f0-9]{64}$/D']);
+            app(CloudFrontOutputs::class)->download($video, $data['sha256']);
+            return response()->json($video->fresh()->presentation());
+        }
+        // Allow older workers to finish their multipart jobs during rollout.
         $request->validate(['video' => 'required|file|max:'.config('video.max_upload_kb'), 'sha256' => 'required|string|size:64']);
         $path = $request->file('video')->getRealPath();
         abort_unless(hash_equals($request->sha256, hash_file('sha256', $path)), 422, 'Video checksum mismatch.');

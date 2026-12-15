@@ -8,14 +8,18 @@ use Illuminate\Support\Facades\Storage;
 
 class VideoFiles
 {
-    public function complete(VideoGeneration $video, string $source): void
+    public function complete(VideoGeneration $video, string $source, bool $viaCloudFront = false): void
     {
+        if (ComfyImages::model($video->engine)) {
+            ComfyImages::complete($video, $source, $viaCloudFront);
+            return;
+        }
         $handle = fopen($source, 'rb');
         $header = fread($handle, 32);
         fclose($handle);
         abort_unless(strlen($header) >= 12 && substr($header, 4, 4) === 'ftyp'
             && filesize($source) <= config('video.max_upload_kb') * 1024, 422, 'The output must be an MP4 video within the upload limit.');
-        DB::transaction(function () use ($video, $source) {
+        DB::transaction(function () use ($video, $source, $viaCloudFront) {
             $job = VideoGeneration::whereKey($video->id)->lockForUpdate()->firstOrFail();
             if ($job->status === 'completed') {
                 return;
@@ -47,7 +51,7 @@ class VideoFiles
                 $job->llm_request_id = $usage->id;
             }
             $job->update(['status' => 'completed', 'progress' => 100, 'output_path' => $path,
-                'output_sha256' => hash_file('sha256', $source), 'output_bytes' => filesize($source),
+                'output_via_cloudfront' => $viaCloudFront, 'output_sha256' => hash_file('sha256', $source), 'output_bytes' => filesize($source),
                 'completed_at' => now(), 'error' => null, 'sync_error' => null]);
         });
     }

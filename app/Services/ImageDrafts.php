@@ -11,7 +11,7 @@ class ImageDrafts {
   $data=Validator::make($fields,[
    'name'=>'nullable|string|max:160','prompt'=>'required|string|max:10000','video_prompt'=>'nullable|string|max:5000',
    'model'=>'nullable|string|max:200','references'=>'sometimes|array|max:16','references.*'=>'integer|distinct',
-   'settings'=>'sometimes|array:quality,resolution,aspect_ratio,background','settings.*'=>'string|max:50',
+   'settings'=>'sometimes|array:quality,resolution,aspect_ratio,background,enhancer','settings.*'=>'string|max:50',
   ])->validate();
   if($story->assets()->whereIn('id',$data['references']??[])->count()!==count($data['references']??[]))throw ValidationException::withMessages(['references'=>'An image does not belong to this story.']);
   return $data;

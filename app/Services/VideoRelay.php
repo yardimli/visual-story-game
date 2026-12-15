@@ -61,9 +61,14 @@ class VideoRelay
                 validator($remote, ['status' => 'required|in:queued,claimed,submitting,running,uploading,completed,failed,cancelling,cancelled', 'progress' => 'required|integer|min:0|max:100'])->validate();
                 $fields = array_intersect_key($remote, array_flip(['status', 'progress', 'started_at', 'heartbeat_at', 'error', 'completed_at']));
                 if ($remote['status'] === 'completed') {
-                    // Keep the local job pending until the verified MP4 is stored locally.
+                    // Keep the local job pending until the verified output is stored locally.
                     if ($job->fresh()->status === 'cancelling') return;
                     VideoGeneration::whereKey($job->id)->where('status', '!=', 'cancelling')->update(['status' => 'downloading', 'sync_error' => null]);
+                    if ($remote['output_via_cloudfront'] ?? false) {
+                        app(CloudFrontOutputs::class)->download($job, $remote['output_sha256'] ?? '');
+                        return;
+                    }
+                    // Older results have only a hub-local copy.
                     $temp = tempnam(sys_get_temp_dir(), 'video-');
                     try {
                         $client->withOptions(['sink' => $temp, 'progress' => function ($total, $downloaded) {
@@ -94,6 +99,8 @@ class VideoRelay
                 if ($rejected) VideoGeneration::whereKey($job->id)->where('status', 'cancelling')->update(['status' => 'cancelled']);
                 VideoGeneration::whereKey($job->id)->whereNotIn('status', ['cancelling', 'cancelled'])->update(['sync_error' => mb_substr($message, 0, 2000)] + ($rejected
                     ? ['status'=>'draft', 'queued_at'=>null, 'progress'=>0] : []));
+            } finally {
+                if ($job->image_generation_id) ComfyImages::syncStatus($job->fresh());
             }
         });
     }

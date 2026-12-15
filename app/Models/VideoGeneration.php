@@ -14,10 +14,10 @@ class VideoGeneration extends Model
 
     protected $guarded = [];
 
-    protected $hidden = ['first_path', 'last_path', 'reference_paths', 'output_path', 'claim_key', 'worker_token_id', 'origin_token_id'];
+    protected $hidden = ['image_generation_id', 'first_path', 'last_path', 'reference_paths', 'output_path', 'claim_key', 'worker_token_id', 'origin_token_id'];
 
     protected $casts = [
-        'parameters' => 'array', 'reference_asset_ids' => 'array', 'reference_paths' => 'array', 'seed' => 'integer', 'engine_version' => 'integer',
+        'output_via_cloudfront' => 'boolean', 'parameters' => 'array', 'reference_asset_ids' => 'array', 'reference_paths' => 'array', 'seed' => 'integer', 'engine_version' => 'integer',
         'archived_at' => 'datetime', 'queued_at' => 'datetime', 'started_at' => 'datetime',
         'heartbeat_at' => 'datetime', 'completed_at' => 'datetime',
     ];

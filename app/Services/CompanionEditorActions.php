@@ -172,7 +172,7 @@ class CompanionEditorActions
                     'name'=>$source->name, 'prompt'=>$source->payload['_base_prompt']??$source->payload['prompt']??'',
                     'video_prompt'=>$source->payload['_video_prompt']??'', 'model'=>$source->payload['model']??'',
                     'references'=>array_column($source->references??[], 'id'),
-                    'settings'=>array_intersect_key($source->payload??[], array_flip(['quality','resolution','aspect_ratio','background'])),
+                    'settings'=>array_intersect_key($source->payload??[], array_flip(['quality','resolution','aspect_ratio','background','enhancer'])),
                 ];
                 $draft = app(ImageDrafts::class)->save($story, $resolved['page'], array_replace($fields, $data['input']));
                 $result = ['id'=>$draft->id, 'status'=>'draft'];

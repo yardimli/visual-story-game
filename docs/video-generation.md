@@ -99,7 +99,7 @@ in their hub story. Keep one relay credential per independent local database.
 Reissuing the same role/name rotates a credential without losing its jobs.
 Add `--revoke` to disable it. Do not put credentials in Git or browser JavaScript.
 
-Allow MP4 uploads in both PHP and your reverse proxy. For example:
+Configure [S3 and CloudFront for generated output](comfy-output-storage.md) before starting the updated worker. Input frames and references still use the authenticated hub API. Allow their combined upload size in PHP and the reverse proxy. The following example also accommodates older workers during rollout.
 
 ```ini
 upload_max_filesize = 512M
@@ -138,7 +138,7 @@ VIDEO_POLL_SECONDS=10
 ```
 
 The worker uses `VisualStoryGame-VideoWorker/1.0` instead of the default
-`python-requests` User-Agent for all hub requests, including uploads. Allow this
+`python-requests` User-Agent for all hub requests, including completion messages. Allow this
 value through any User-Agent filter on the server, or set
 `VIDEO_WORKER_USER_AGENT` to your preferred allowed value. Token authentication
 is still required. Restart the worker after changing this setting.
@@ -183,7 +183,7 @@ php artisan queue:work database --queue=images,audio,video --timeout=240 --tries
 ```
 
 Local videos automatically enqueue their relay work on `video`. Each attempt uploads
-frames, checks hub status, or downloads the completed MP4 with a SHA-256 check.
+frames, checks hub status, or downloads the completed MP4 from CloudFront with a SHA-256 check.
 While the GPU renders, the job waits 15 seconds between checks and releases the worker
 for other jobs. Transport failures retry after 60 seconds without creating a second
 remote video. Closing the browser does not stop the transfer. No scheduler is required

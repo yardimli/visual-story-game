@@ -288,6 +288,92 @@ class SceneAuthoringTest extends TestCase {
   $this->postJson(route('images.generate',[$s,$p]),$this->payload($p))->assertUnprocessable()->assertJsonValidationErrors('storage');
   Queue::assertNothingPushed();$this->assertDatabaseCount('image_generations',0);$this->assertDatabaseCount('llm_requests',0);
  }
+ public function test_h3_image_sizes_and_defaults(): void {
+  [$u,$s,$p]=$this->setupScene();
+  config(['video.mode'=>'hub']);
+  $url=route('images.generate',[$s,$p]);
+  foreach([null,'1K','2K','4K'] as $resolution){
+   $data=array_merge($this->payload($p),['model'=>'minimax_h3_image_t2i',
+    'settings'=>array_filter(['resolution'=>$resolution,'aspect_ratio'=>'9:16','enhancer'=>'off'])]);
+   $id=$this->postJson($url,$data)->assertAccepted()->json('id');
+   $job=\App\Models\VideoGeneration::where('image_generation_id',$id)->sole();
+   $this->assertSame($resolution??'2K',$job->parameters['resolution']);
+   $this->assertSame('off',$job->parameters['enhancer']);
+  }
+  $data['settings']['resolution']='2 MP';
+  $this->postJson($url,$data)->assertUnprocessable()->assertJsonValidationErrors('resolution');
+ }
+ public function test_h3_image_reference_limits(): void {
+  [$u,$s,$p]=$this->setupScene();
+  $url=route('images.generate',[$s,$p]);
+  $data=array_merge($this->payload($p),['model'=>'minimax_h3_image_edit','settings'=>[]]);
+  $this->postJson($url,$data)->assertUnprocessable();
+  $data['references']=[1,2,3,4,5];
+  $this->postJson($url,$data)->assertUnprocessable();
+ }
+ public function test_comfy_text_relay_downloads_one_verified_image(): void {
+  Storage::fake('local');
+  Queue::fake();
+  // QueueFake never runs the job that releases SyncVideo's file lock.
+  config(['cache.stores.file'=>['driver'=>'array']]);
+  Cache::forgetDriver('file');
+  [$u,$s,$p]=$this->setupScene();
+  config(['video.mode'=>'relay','video.relay_token'=>'local','video.hub_url'=>'https://hub.example']);
+  $data=array_merge($this->payload($p),['model'=>'ideogram_t2i','settings'=>['resolution'=>'4K','aspect_ratio'=>'9:16']]);
+  $id=$this->postJson(route('images.generate',[$s,$p]),$data)->assertAccepted()->json('id');
+  Queue::assertPushed(\App\Jobs\SyncVideo::class);
+  Queue::assertNotPushed(GenerateSceneImage::class);
+  $job=\App\Models\VideoGeneration::where('image_generation_id',$id)->firstOrFail();
+  $file=\Illuminate\Http\UploadedFile::fake()->image('result.png');
+  $bytes=file_get_contents($file->getRealPath());
+  config(['video.cloudfront_url'=>'https://cdn.example/', 'video.bucket_folder'=>'/dev/render files/']);
+  $url='https://hub.example/api/video/relay';
+  $hash=hash('sha256',$bytes);
+  $cdn='https://cdn.example/dev/render%20files/'.$hash.'.png';
+  Http::fake([
+   $url=>Http::response(['id'=>'remote-001']),
+   $url.'/remote-001'=>Http::response(['status'=>'completed','progress'=>100,'output_sha256'=>$hash,'output_via_cloudfront'=>true]),
+   $cdn=>Http::response($bytes),
+  ]);
+  $relay=app(\App\Services\VideoRelay::class);
+  $relay->sync($job);
+  $relay->sync($job);
+  Http::assertSentCount(3);
+  Http::assertSent(fn($request)=>$request->url()===$cdn && !$request->hasHeader('Authorization'));
+  $this->assertTrue($job->fresh()->output_via_cloudfront);
+  $this->assertSame('completed',ImageGeneration::find($id)->status);
+  $this->assertSame($bytes,Storage::disk('local')->get($s->assets()->sole()->path));
+ }
+ public function test_comfy_edit_worker_and_text_validation(): void {
+  Storage::fake('local');
+  [$u,$s,$p]=$this->setupScene();
+  $u->forceFill(['openrouter_key'=>null])->save();
+  config(['story.openrouter_key'=>null,'video.mode'=>'hub']);
+  $file=\Illuminate\Http\UploadedFile::fake()->image('source.png',3000,1500);
+  Storage::disk('local')->put('source.png',file_get_contents($file->getRealPath()));
+  $asset=$s->assets()->create(['name'=>'Source','path'=>'source.png','mime'=>'image/png','bytes'=>100,'role'=>'scene']);
+  $data=array_merge($this->payload($p),['model'=>'moss_t2i','settings'=>['enhancer'=>'off'],'references'=>[$asset->id]]);
+  $url=route('images.generate',[$s,$p]);
+  $this->postJson($url,$data)->assertUnprocessable();
+  $data['model']='moss_edit';
+  $this->postJson($url,array_merge($data,['settings'=>['resolution'=>'4 MP']]))->assertUnprocessable();
+  $image=$this->postJson($url,$data)->assertAccepted()->json('id');
+  \DB::table('video_access_tokens')->insert(['role'=>'worker','name'=>'gpu','token_hash'=>hash('sha256','gpu')]);
+  $headers=['Authorization'=>'Bearer gpu'];
+  $claim=$this->postJson('/api/video/worker/claim',['worker_id'=>'gpu','engines'=>['moss_edit'=>1]],$headers)
+    ->assertOk()->assertJsonPath('parameters.enhancer','off')->assertJsonPath('source_size',[2048,1024])->json();
+  $headers['X-Video-Claim']=$claim['claim_key'];
+  $base='/api/video/worker/'.$claim['id'];
+  $this->postJson($base.'/heartbeat',['status'=>'running'],$headers)->assertOk();
+  $this->assertSame('running',ImageGeneration::find($image)->status);
+  $this->post($base.'/complete',['video'=>$file,'sha256'=>hash_file('sha256',$file->getRealPath())],$headers)->assertOk();
+  $this->post($base.'/complete',[],$headers)->assertOk();
+  $result=ImageGeneration::find($image);
+  $this->assertSame('completed',$result->status);
+  $this->assertSame(2,$s->assets()->count());
+  Storage::disk('local')->assertExists(Asset::find($result->asset_ids[0])->path);
+  $this->assertDatabaseCount('llm_requests',0);
+ }
  private function payload($p): array {return ['revision'=>$p->visual_revision,'visual_id'=>$p->visual_document['visuals'][0]['id'],'request_key'=>(string)Str::uuid(),'model'=>'openai/image','references'=>[],'settings'=>['quality'=>'high']];}
  public function test_object_actions_save_reversible_links_and_reject_scene_targets(): void {
   [$u,$s,$p,$doc]=$this->setupScene();

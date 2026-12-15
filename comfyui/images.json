@@ -1,0 +1,113 @@
+{
+  "ratios": [
+    "1:1",
+    "5:4",
+    "4:3",
+    "3:2",
+    "16:10",
+    "16:9",
+    "1.85:1",
+    "2:1",
+    "21:9",
+    "2.39:1",
+    "3:1",
+    "4:5",
+    "3:4",
+    "2:3",
+    "10:16",
+    "9:16",
+    "1:1.85",
+    "1:2",
+    "9:21",
+    "1:2.39",
+    "1:3"
+  ],
+  "models": {
+    "moss_t2i": {
+      "name": "ComfyUI · MOSS Image · Text to image",
+      "edit": false,
+      "version": 1,
+      "workflow": "image_moss_image_t2i_api.json",
+      "resolutions": [
+        "1 MP",
+        "2 MP"
+      ],
+      "inputMP": 2,
+      "multiple": 16,
+      "outputNode": "9"
+    },
+    "moss_edit": {
+      "name": "ComfyUI · MOSS Image · Image to image",
+      "edit": true,
+      "version": 1,
+      "workflow": "image_moss_image_edit_api.json",
+      "resolutions": [
+        "1 MP",
+        "2 MP"
+      ],
+      "inputMP": 2,
+      "multiple": 16,
+      "outputNode": "9"
+    },
+    "ideogram_t2i": {
+      "name": "ComfyUI · Ideogram 4.6 · Text to image",
+      "edit": false,
+      "version": 1,
+      "workflow": "image_ideogram_4_6_text_to_image_api.json",
+      "resolutions": [
+        "1 MP",
+        "2 MP",
+        "4 MP",
+        "4K"
+      ],
+      "inputMP": 4,
+      "multiple": 32,
+      "outputNode": "18"
+    },
+    "ideogram_edit": {
+      "name": "ComfyUI · Ideogram 4.6 · Image to image",
+      "edit": true,
+      "version": 1,
+      "workflow": "image_ideogram_4_6_image_edit_api.json",
+      "resolutions": [
+        "1 MP",
+        "2 MP",
+        "4 MP",
+        "4K"
+      ],
+      "inputMP": 4,
+      "multiple": 32,
+      "outputNode": "18"
+    },
+    "minimax_h3_image_t2i": {
+      "name": "ComfyUI · MiniMax H3 Image · Text to image",
+      "edit": false,
+      "version": 1,
+      "workflow": "image_minimax_h3_image_t2i_api.json",
+      "resolutions": [
+        "1K",
+        "2K",
+        "4K"
+      ],
+      "defaultResolution": "2K",
+      "inputMP": 4,
+      "multiple": 32,
+      "outputNode": "9"
+    },
+    "minimax_h3_image_edit": {
+      "name": "ComfyUI · MiniMax H3 Image · Image to image",
+      "edit": true,
+      "version": 1,
+      "workflow": "image_minimax_h3_image_edit_api.json",
+      "resolutions": [
+        "1K",
+        "2K",
+        "4K"
+      ],
+      "defaultResolution": "2K",
+      "inputMP": 4,
+      "multiple": 32,
+      "outputNode": "9"
+    }
+  }
+}

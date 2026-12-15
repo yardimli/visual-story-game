@@ -351,6 +351,23 @@ class VideoGenerationTest extends TestCase
         }
     }
 
+    public function test_comfy_relay_import_accepts_text_without_frames_and_four_edit_references(): void
+    {
+        $this->token('relay', 'image-relay');
+        $headers = ['Authorization'=>'Bearer image-relay', 'Accept'=>'application/json'];
+        foreach (['ideogram_t2i'=>0, 'ideogram_edit'=>4, 'minimax_h3_image_t2i'=>0, 'minimax_h3_image_edit'=>4] as $engine=>$count) {
+            $metadata = ['name'=>'Garden','prompt'=>'Light rain','engine'=>$engine,'engine_version'=>1,
+                'parameters'=>['resolution'=>'4K','aspect_ratio'=>'16:9','enhancer'=>'off'],
+                'seed'=>100,'reference_count'=>$count];
+            $data = ['job_id'=>(string) Str::uuid(), 'metadata'=>json_encode($metadata)];
+            for ($i=0; $i<$count; ++$i) $data['references'][] = UploadedFile::fake()->image("ref$i.png", 64+$i, 64);
+            $job = $this->post('/api/video/relay', $data, $headers)->assertCreated()
+                ->assertJsonPath('reference_count', $count)->json();
+            $this->assertNull(VideoGeneration::find($job['id'])->first_path);
+            $this->post('/api/video/relay', $data, $headers)->assertOk()->assertJsonPath('id',$job['id']);
+        }
+    }
+
     private function token(string $role, string $plain): int
     {
         return DB::table('video_access_tokens')->insertGetId(['role' => $role, 'name' => $plain, 'token_hash' => hash('sha256', $plain), 'created_at' => now(), 'updated_at' => now()]);
@@ -412,6 +429,30 @@ class VideoGenerationTest extends TestCase
         $this->actingAs(User::factory()->create());
         $this->getJson($url)->assertNotFound();
         $this->postJson($url.'/'.$job['id'].'/queue')->assertNotFound();
+    }
+
+    public function test_worker_s3_completion_verifies_cloudfront_and_charges_once(): void
+    {
+        config(['video.cloudfront_url'=>'https://cdn.example', 'video.bucket_folder'=>'renders']);
+        $this->token('worker','gpu');
+        $job = $this->queued();
+        $headers = ['Authorization'=>'Bearer gpu'];
+        $claim = $this->postJson('/api/video/worker/claim', ['worker_id'=>'pc','engines'=>['fastvideo_h3'=>1]], $headers)->assertOk()->json();
+        $headers['X-Video-Claim'] = $claim['claim_key'];
+        $endpoint = '/api/video/worker/'.$job->id.'/complete';
+        $bytes = pack('N', 24).'ftypisom'.str_repeat("\0", 32);
+        $hash = hash('sha256', $bytes);
+        $url = 'https://cdn.example/renders/'.$hash.'.mp4';
+        Http::fake([$url=>Http::sequence()->push('wrong bytes')->push($bytes)]);
+        $data = ['transfer'=>'s3','sha256'=>$hash];
+        $this->postJson($endpoint, ['transfer'=>'s3','sha256'=>'../bad'], $headers)->assertUnprocessable();
+        $this->postJson($endpoint, $data, $headers)->assertServerError();
+        $this->assertNull($job->fresh()->output_path);
+        $this->postJson($endpoint, $data, $headers)->assertOk()->assertJsonPath('output_via_cloudfront', true);
+        $this->postJson($endpoint, $data, $headers)->assertOk();
+        Http::assertSentCount(2);
+        $this->assertSame($bytes, Storage::disk('local')->get($job->fresh()->output_path));
+        $this->assertSame(250000, User::find($job->user_id)->llm_spent);
     }
 
     public function test_worker_claim_is_exclusive_and_upload_is_idempotent(): void
