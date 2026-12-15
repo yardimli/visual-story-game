@@ -40,6 +40,10 @@ class JobGone(Exception):
     """The server no longer has this job (for example its story was deleted)."""
 
 
+def application(job):
+    return "dreamcover" if job.get("application") == "dreamcover" else "vsg"
+
+
 def build_workflow(engine, job, first, last, object_info, references=None):
     references = references or []
     if len(references) > engine.get("max_references", 0):
@@ -53,7 +57,7 @@ def build_workflow(engine, job, first, last, object_info, references=None):
         graph[binding["node"]]["inputs"][binding["input"]] = value
 
     for name, value in {"prompt": job["prompt"], "seed": job["seed"],
-                        "output": "video/vsg_" + job["id"]}.items():
+                        "output": "video/" + application(job) + "_" + job["id"]}.items():
         assign(bindings[name], value)
     if engine.get("reference_node"):
         ref_node = engine["reference_node"]
@@ -231,7 +235,7 @@ class Worker:
         job = self.state["job"]
         response = self.api("GET", f"/{job['id']}/frames/{frame}")
         response = requests.post(self.comfy + "/upload/image", files={
-            "image": (f"vsg_{job['id']}_{frame}.png", response.content, response.headers.get("Content-Type", "image/png")),
+            "image": (f"{application(job)}_{job['id']}_{frame}.png", response.content, response.headers.get("Content-Type", "image/png")),
         }, data={"type": "input", "overwrite": "true"}, timeout=120)
         response.raise_for_status()
         image = response.json()
@@ -264,7 +268,7 @@ class Worker:
         self.save()
         response = requests.post(self.comfy + "/prompt", json={
             "prompt": graph, "client_id": self.state["client_id"],
-            "extra_data": {"vsg_job_id": job["id"]},
+            "extra_data": {"vsg_job_id": job["id"], "application": application(job)},
         }, timeout=120)
         if response.status_code == 400:
             raise WorkflowError("ComfyUI rejected the workflow: " + response.text[:3000])
@@ -353,7 +357,7 @@ class Worker:
         if self.heartbeat("uploading", 99) in ["completed", "failed"]:
             return
         extension, mime = (".png", "image/png") if job["engine"] in MODELS else (".mp4", "video/mp4")
-        path = STATE / (job["id"] + extension)
+        path = STATE / (application(job) + "_" + job["id"] + extension)
         with requests.get(self.comfy + "/view", params=output, stream=True, timeout=120) as response:
             response.raise_for_status()
             digest = hashlib.sha256()
@@ -383,7 +387,7 @@ class Worker:
         job_id = self.state["job"]["id"]
         self.api("POST", f"/{job_id}/complete",
                  json={"transfer": "s3", "sha256": self.state["uploaded_sha256"]})
-        LOG.info("Completed render %s", job_id)
+        LOG.info("[%s] Completed render %s", application(self.state["job"]), job_id)
 
     def run(self):
         while True:
@@ -398,7 +402,7 @@ class Worker:
                     self.state = {"job": job, "client_id": str(uuid.uuid4()), "status": job["status"],
                                   "prompt_id": job.get("prompt_id"), "submission_attempted": job["status"] != "claimed"}
                     self.save()
-                    LOG.info("Claimed video %s (%s)", job["id"], job["engine"])
+                    LOG.info("[%s] Claimed %s (%s)", application(job), job["id"], job["engine"])
                 try:
                     self.run_job()
                 except JobCancelled:

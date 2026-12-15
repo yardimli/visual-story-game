@@ -11,10 +11,28 @@ use Illuminate\Support\Facades\Storage;
 
 class VideoRelayController extends Controller
 {
+    public function catalog(VideoEngines $engines)
+    {
+        $images = ComfyImages::catalog();
+        foreach ($images['models'] as &$model) {
+            unset($model['workflow'], $model['outputNode']);
+        }
+        unset($model);
+        $videos = [];
+        foreach ($engines->all() as $id => $engine) {
+            $videos[$id] = array_intersect_key($engine, array_flip(['label','version','supports_last_frame','max_references']));
+            foreach ($engine['parameters'] as $key => $spec) {
+                $videos[$id]['parameters'][$key] = array_intersect_key($spec,
+                    array_flip(['label','type','default','min','max','step','options','description']));
+            }
+        }
+        return response()->json($images + ['videos'=>$videos]);
+    }
+
     public function store(Request $request, VideoEngines $engines)
     {
         $data = $request->validate([
-            'job_id' => 'required|game_id', 'metadata' => 'required|json',
+            'job_id' => 'required|game_id', 'batch_id' => 'nullable|uuid', 'metadata' => 'required|json',
             'first' => 'sometimes|image|mimes:png,jpg,jpeg,webp|max:20480',
             'last' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:20480',
             'references' => 'sometimes|array|max:9',
@@ -56,6 +74,7 @@ class VideoRelayController extends Controller
                 return response()->json($existing->presentation());
             }
             $job = VideoGeneration::create($fields + $requestSeed + [
+                'origin_batch_id' => $data['batch_id'] ?? null,
                 'origin_token_id' => $token->id, 'origin_job_id' => $data['job_id'],
                 'status' => 'queued', 'queued_at' => now(),
             ]);
@@ -87,7 +106,10 @@ class VideoRelayController extends Controller
     {
         $this->owner($request, $video);
 
-        return response()->json($video->presentation());
+        return response()->json($video->presentation() + [
+            'queue_position' => $video->queuePosition(),
+            'output_type' => ComfyImages::model($video->engine) ? 'image/png' : 'video/mp4',
+        ]);
     }
 
     public function cancel(Request $request, VideoGeneration $video, \App\Services\VideoCancellation $cancellation)

@@ -112,6 +112,12 @@ For nginx, use `client_max_body_size 520m;` and an appropriate
 The application caps MP4 uploads/downloads at 512 MiB. Frames are capped at 20 MiB
 on import; normal editor image uploads retain their existing 10 MiB limit.
 
+### Dreamcover Local Studio
+
+Use a separate relay token named exactly `dreamcover-art` for dreamcover.art. The hub uses this credential name to label the Windows worker logs and input files. After updating the hub and migrating, issue the token once with `php artisan videos:token relay dreamcover-art`. Store the secret only in Dreamcover's server environment. Rotating the token requires updating Dreamcover. The authenticated relay catalog at `GET /api/video/relay/catalog` shares model options and versions. Job status includes a position among queued jobs. Each relay can only access its own imports.
+
+Use a single Windows worker polling this hub. Both applications share its S3 output folder. Reference files travel over the authenticated worker API. See the Dreamcover repository's `docs/local-studio.md` for its queue worker and setup.
+
 ## 2. Windows GPU PC
 
 Install Python 3.10+ and start ComfyUI normally. Install all models/custom nodes

@@ -24,6 +24,9 @@ class S3OutputTests(unittest.TestCase):
                 worker.api.assert_called_with("GET", "/render-001/frames/" + frame)
                 self.assertEqual(post.call_args.args[0], worker.comfy + "/upload/image")
                 self.assertEqual(post.call_args.kwargs["files"]["image"][1], b"source bytes")
+            worker.state["job"]["application"] = "dreamcover"
+            worker.upload_frame("reference_0")
+            self.assertEqual(post.call_args.kwargs["files"]["image"][0], "dreamcover_render-001_reference_0.png")
         self.assertEqual(worker.s3.mock_calls, [])
 
     def test_upload_and_resume_after_lost_acknowledgement(self):

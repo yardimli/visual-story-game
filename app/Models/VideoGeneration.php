@@ -24,9 +24,25 @@ class VideoGeneration extends Model
 
     protected static function booted(): void
     {
+        static::saving(function ($job) {
+            if ($job->isDirty('status') && $job->status === 'queued') {
+                $job->queued_micros = (int) (microtime(true) * 1000000);
+            }
+        });
         static::creating(function ($job) {
             $job->id ??= \App\Services\NamedIds::next($job->name, \App\Models\Story::find($job->story_id));
         });
+    }
+
+    public function queuePosition(): ?int
+    {
+        if ($this->status !== 'queued') return null;
+        return 1 + self::where('status', 'queued')->where(function ($query) {
+            $query->where('queued_at', '<', $this->queued_at)
+                ->orWhere(fn ($q) => $q->where('queued_at', $this->queued_at)
+                    ->whereRaw('(COALESCE(queued_micros,0) < ? OR (COALESCE(queued_micros,0) = ? AND id < ?))',
+                        [$this->queued_micros ?? 0, $this->queued_micros ?? 0, $this->id]));
+        })->count();
     }
 
     public function presentation(): array

@@ -14,7 +14,7 @@ class ComfyImages
         return self::catalog()['models'][$id] ?? null;
     }
 
-    private static function catalog(): array
+    public static function catalog(): array
     {
         return json_decode(file_get_contents(base_path('comfyui/images.json')), true, 512, JSON_THROW_ON_ERROR);
     }

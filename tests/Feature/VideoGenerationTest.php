@@ -368,6 +368,34 @@ class VideoGenerationTest extends TestCase
         }
     }
 
+    public function test_dreamcover_catalog_is_private_and_shared_queue_respects_arrival_order(): void
+    {
+        $this->token('relay','dreamcover-art');
+        $this->token('relay','dev');
+        $this->token('worker','windows');
+        $headers=['Authorization'=>'Bearer dreamcover-art'];
+        $endpoint='/api/video/relay';
+        $this->getJson($endpoint.'/catalog')->assertUnauthorized();
+        $this->getJson($endpoint.'/catalog',$headers)->assertOk()->assertJsonCount(6,'models')
+            ->assertJsonCount(2,'videos')->assertJsonMissingPath('models.moss_edit.workflow')
+            ->assertJsonMissingPath('videos.fastvideo_h3.parameters.seconds.node');
+        $local=$this->queued();
+        $metadata=['engine'=>'moss_t2i','name'=>'A','engine_version'=>1,'seed'=>42,'prompt'=>'Sky',
+            'parameters'=>['enhancer'=>'off','aspect_ratio'=>'1:1','resolution'=>'1 MP']];
+        $batch=(string)Str::uuid();
+        $remote=$this->postJson($endpoint,['job_id'=>(string)Str::uuid(),'batch_id'=>$batch,
+            'metadata'=>json_encode($metadata)],$headers)->assertCreated()->json('id');
+        $this->getJson($endpoint.'/'.$remote,$headers)->assertJsonPath('queue_position',2)
+            ->assertJsonPath('origin_batch_id',$batch)->assertJsonPath('output_type','image/png');
+        $this->getJson($endpoint.'/'.$remote,['Authorization'=>'Bearer dev'])->assertNotFound();
+        $this->postJson($endpoint.'/'.$remote.'/cancel',[],['Authorization'=>'Bearer dev'])->assertNotFound();
+        $claim=['worker_id'=>'machine','engines'=>['fastvideo_h3'=>1,'moss_t2i'=>1]];
+        $auth=['Authorization'=>'Bearer windows'];
+        $this->postJson('/api/video/worker/claim',$claim,$auth)->assertJsonPath('application','vsg')->assertJsonPath('id',$local->id);
+        $local->update(['status'=>'completed']);
+        $this->postJson('/api/video/worker/claim',$claim,$auth)->assertJsonPath('application','dreamcover')->assertJsonPath('id',$remote);
+    }
+
     private function token(string $role, string $plain): int
     {
         return DB::table('video_access_tokens')->insertGetId(['role' => $role, 'name' => $plain, 'token_hash' => hash('sha256', $plain), 'created_at' => now(), 'updated_at' => now()]);

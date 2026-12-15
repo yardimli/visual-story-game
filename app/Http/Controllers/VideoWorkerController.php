@@ -27,7 +27,7 @@ class VideoWorkerController extends Controller
                     foreach ($data['engines'] as $id => $version) {
                         $query->orWhere(fn ($q) => $q->where('engine', $id)->where('engine_version', $version));
                     }
-                })->orderBy('queued_at')->lockForUpdate()->first();
+                })->orderBy('queued_at')->orderBy('queued_micros')->orderBy('id')->lockForUpdate()->first();
                 if (! $job) {
                     return response()->noContent();
                 }
@@ -35,7 +35,10 @@ class VideoWorkerController extends Controller
                     'worker_id' => $data['worker_id'], 'claim_key' => (string) Str::uuid(), 'heartbeat_at' => now()]);
             }
 
-            $claim = $job->presentation() + ['claim_key' => $job->claim_key];
+            $origin = $job->origin_token_id
+                ? DB::table('video_access_tokens')->where('id', $job->origin_token_id)->value('name') : null;
+            $claim = $job->presentation() + ['claim_key' => $job->claim_key,
+                'application' => $origin === 'dreamcover-art' ? 'dreamcover' : 'vsg'];
             if (($job->parameters['aspect_ratio'] ?? null) === 'Source' && isset($job->reference_paths[0])) {
                 $size = getimagesize(Storage::disk('local')->path($job->reference_paths[0]));
                 $claim['source_size'] = [$size[0], $size[1]];
